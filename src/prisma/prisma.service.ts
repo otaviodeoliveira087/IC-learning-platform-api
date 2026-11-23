@@ -22,10 +22,8 @@ export class PrismaService extends PrismaClient implements OnModuleInit {
   }
 
   async onModuleInit() {
-    await this.$connect().then((result) => {
-      console.log("Conectado ao banco de dados com sucesso");
-    }).catch((err) => {
-      console.log("ERRO AO CONECTAR AO BANCO DE DADOS: ", err);
-    })
+    await this.$connect()
+    await this.$queryRaw`SELECT 1`
+    console.log("Conectado ao banco de dados com sucesso")
   }
 }
