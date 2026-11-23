@@ -22,6 +22,7 @@ import { createCursoDto } from './dto/create-curso.dto.js';
 
 import { JwtAuthGuard } from '../auth/guards/jwt.guards.js';
 import { AdminGuard } from '../auth/guards/admin.guard.js';
+import { EducatorGuard } from '../auth/guards/educator.guard.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 
 @Controller('curso')
@@ -33,7 +34,7 @@ export class CursoController {
     ) { }
 
     @Post("register")
-    @UseGuards(JwtAuthGuard)
+    @UseGuards(JwtAuthGuard, EducatorGuard)
     @UseInterceptors(
         FileFieldsInterceptor([
             {

@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertCourseEditor } from '../auth/course-access.js';
 import { CreateMaterialDto } from './dto/create-material.dto.js';
 import { s3 } from '../config/aws.js';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
@@ -15,8 +16,17 @@ export class MaterialService {
 
     async createMaterial(
         data: CreateMaterialDto,
-        file: Express.Multer.File
+        file: Express.Multer.File,
+        userId: number,
+        roleId: number,
     ) {
+        if (!file) throw new BadRequestException('Arquivo obrigatório');
+        const module = await this.prismaService.mod_modulo.findUnique({
+            where: { mod_id: Number(data.mod_id) },
+            select: { cur_id: true },
+        });
+        if (!module) throw new NotFoundException('Módulo não encontrado');
+        await assertCourseEditor(this.prismaService, module.cur_id, userId, roleId);
 
         const fileName =
             `cursos/materiais/${uuidv4()}-${file.originalname}`;
@@ -87,7 +97,17 @@ export class MaterialService {
     async concluirMaterial(
         mac_id: number,
         mat_id: number,
+        userId: number,
     ) {
+        const matricula = await this.assertMatriculaOwner(mac_id, userId);
+        const material = await this.prismaService.mat_material.findUnique({
+            where: { mat_id },
+            select: { mod_modulo: { select: { cur_id: true } } },
+        });
+        if (!material) throw new NotFoundException('Material não encontrado');
+        if (material.mod_modulo.cur_id !== matricula.cur_id) {
+            throw new BadRequestException('Material não pertence ao curso da matrícula');
+        }
 
         const existe =
             await this.prismaService.pro_progresso.findUnique({
@@ -130,6 +150,23 @@ export class MaterialService {
 
         return this.recalcularProgresso(mac_id);
 
+    }
+
+    private async assertMatriculaOwner(macId: number, userId: number) {
+        const matricula = await this.prismaService.mac_matricula.findUnique({
+            where: { mac_id: macId },
+            select: { usu_id: true, cur_id: true },
+        });
+        if (!matricula) throw new NotFoundException('Matrícula não encontrada');
+        if (matricula.usu_id !== userId) {
+            throw new ForbiddenException('Matrícula de outro usuário');
+        }
+        return matricula;
+    }
+
+    async recalcularProgressoDoUsuario(macId: number, userId: number) {
+        await this.assertMatriculaOwner(macId, userId);
+        return this.recalcularProgresso(macId);
     }
 
 

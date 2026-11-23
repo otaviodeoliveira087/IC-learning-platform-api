@@ -3,7 +3,9 @@ import {
     Controller,
     Get,
     Param,
+    ParseIntPipe,
     Post,
+    Req,
     UploadedFile,
     UseGuards,
     UseInterceptors,
@@ -28,23 +30,28 @@ export class MaterialController {
     }
 
     @Post('register')
+    @UseGuards(JwtAuthGuard)
     @UseInterceptors(FileInterceptor('file'))
     async createMaterial(
         @UploadedFile() file: Express.Multer.File,
 
-        @Body() data: CreateMaterialDto
+        @Body() data: CreateMaterialDto,
+        @Req() req: any,
     ) {
         return this.materialService.createMaterial(
             data,
-            file
+            file,
+            req.user.usu_id,
+            req.user.id_tipo_usuario,
         );
     }
 
     @Post("material/:matId/concluir")
     @UseGuards(JwtAuthGuard)
     async concluirMaterial(
-        @Param("matId") matId: number,
+        @Param("matId", ParseIntPipe) matId: number,
         @Body("mac_id") mac_id: number,
+        @Req() req: any,
     ) {
 
         console.log("matId:", matId);
@@ -53,15 +60,19 @@ export class MaterialController {
         return this.materialService.concluirMaterial(
             Number(mac_id),
             Number(matId),
+            req.user.usu_id,
         );
     }
 
     @Get("matricula/:macId")
+    @UseGuards(JwtAuthGuard)
     async buscarProgresso(
-        @Param("macId") macId: number,
+        @Param("macId", ParseIntPipe) macId: number,
+        @Req() req: any,
     ) {
-        return this.materialService.recalcularProgresso(
-            Number(macId),
+        return this.materialService.recalcularProgressoDoUsuario(
+            macId,
+            req.user.usu_id,
         );
     }
 }

@@ -26,14 +26,17 @@ export class AvaliacaoController {
 
     // CRIAR AVALIAÇÃO
     @Post('register')
+    @UseGuards(JwtAuthGuard)
     create(
-        @Body() dto: CreateAvaliacaoDto
+        @Body() dto: CreateAvaliacaoDto,
+        @Req() req: any,
     ) {
-        return this.service.createAvaliacao(dto);
+        return this.service.createAvaliacao(dto, req.user.usu_id, req.user.id_tipo_usuario);
     }
 
     // BUSCAR AVALIAÇÃO
     @Get(':id')
+    @UseGuards(JwtAuthGuard)
     findOne(
         @Param('id', ParseIntPipe) id: number
     ) {
@@ -63,7 +66,7 @@ export class AvaliacaoController {
         @Req() req: any,
     ) {
 
-        return this.service.buscarTentativa(id);
+        return this.service.buscarTentativa(id, req.user.usu_id);
 
     }
 
@@ -86,7 +89,7 @@ export class AvaliacaoController {
         @Req() req: any,
     ) {
 
-        return this.service.buscarResultadoTentativa(id);
+        return this.service.buscarResultadoTentativa(id, req.user.usu_id);
 
     }
 
@@ -124,7 +127,7 @@ export class AvaliacaoController {
         @Req() req: any,
     ) {
 
-        return this.service.finalizarTentativa(id, body.respostas);
+        return this.service.finalizarTentativa(id, body.respostas, req.user.usu_id);
 
     }
 

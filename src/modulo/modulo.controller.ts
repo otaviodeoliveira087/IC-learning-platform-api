@@ -3,8 +3,11 @@ import {
     Controller,
     Get,
     Param,
-    Post
+    Post,
+    Req,
+    UseGuards,
 } from '@nestjs/common';
+import { JwtAuthGuard } from '../auth/guards/jwt.guards.js';
 
 import { ModuloService } from './modulo.service.js';
 import { CreateModuloDto } from './dto/create-modulo.dto.js';
@@ -31,9 +34,11 @@ export class ModuloController {
     }
 
     @Post('register')
+    @UseGuards(JwtAuthGuard)
     async createModule(
-        @Body() data: CreateModuloDto
+        @Body() data: CreateModuloDto,
+        @Req() req: any,
     ) {
-        return this.moduloService.createModule(data);
+        return this.moduloService.createModule(data, req.user.usu_id, req.user.id_tipo_usuario);
     }
 }

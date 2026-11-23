@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertCourseEditor } from '../auth/course-access.js';
 import { CreateAvaliacaoDto, FinalizarProvaDto } from './dto/create-avaliacao.dto.js';
 
 @Injectable()
@@ -11,8 +12,16 @@ export class AvaliacaoService {
     ) { }
 
     async createAvaliacao(
-        dto: CreateAvaliacaoDto
+        dto: CreateAvaliacaoDto,
+        userId: number,
+        roleId: number,
     ) {
+        const module = await this.prisma.mod_modulo.findUnique({
+            where: { mod_id: Number(dto.mod_id) },
+            select: { cur_id: true },
+        });
+        if (!module) throw new NotFoundException('Módulo não encontrado');
+        await assertCourseEditor(this.prisma, module.cur_id, userId, roleId);
 
         console.log(JSON.stringify(dto, null, 2));
 
@@ -151,6 +160,17 @@ export class AvaliacaoService {
                 throw new NotFoundException(
                     "Avaliação não encontrada."
                 );
+            }
+
+            const matricula = await tx.mac_matricula.findFirst({
+                where: {
+                    usu_id: usuarioId,
+                    cur_id: avaliacao.modulo.cur_curso.cur_id,
+                },
+                select: { mac_id: true },
+            });
+            if (!matricula) {
+                throw new ForbiddenException('É necessário estar matriculado no curso');
             }
 
 
@@ -330,7 +350,9 @@ export class AvaliacaoService {
             include: {
                 questoes: {
                     include: {
-                        alternativa: true
+                        alternativa: {
+                            select: { alt_id: true, alt_texto: true, que_id: true },
+                        }
                     }
                 }
             }
@@ -353,6 +375,7 @@ export class AvaliacaoService {
 
     async buscarTentativa(
         id: number,
+        userId: number,
     ) {
 
         const tentativa = await this.prisma.ten_tentativa.findUnique({
@@ -397,6 +420,9 @@ export class AvaliacaoService {
 
         if (!tentativa)
             throw new NotFoundException();
+
+        if (tentativa.usu_id !== userId)
+            throw new ForbiddenException('Tentativa de outro usuário');
 
         return {
 
@@ -624,7 +650,8 @@ export class AvaliacaoService {
         respostas: {
             que_id: number;
             alt_id: number;
-        }[]
+        }[],
+        userId: number,
     ) {
 
         return this.prisma.$transaction(async tx => {
@@ -673,6 +700,10 @@ export class AvaliacaoService {
 
             }
 
+            if (tentativa.usu_id !== userId) {
+                throw new ForbiddenException('Tentativa de outro usuário');
+            }
+
 
             /*
              * Impede finalizar duas vezes
@@ -695,6 +726,11 @@ export class AvaliacaoService {
 
             let acertos = 0;
 
+            if (!Array.isArray(respostas)) {
+                throw new BadRequestException('Respostas inválidas');
+            }
+            const questoesRespondidas = new Set<number>();
+
 
             for (const resposta of respostas) {
 
@@ -706,13 +742,12 @@ export class AvaliacaoService {
                     );
 
 
-                /*
-                 * Ignora questões que não
-                 * pertencem à tentativa
-                 */
-
-                if (!questao) {
-                    continue;
+                if (!questao || questoesRespondidas.has(resposta.que_id)) {
+                    throw new BadRequestException('Questão inválida ou repetida');
+                }
+                questoesRespondidas.add(resposta.que_id);
+                if (!questao.questao.alternativa.some(a => a.alt_id === resposta.alt_id)) {
+                    throw new BadRequestException('Alternativa não pertence à questão');
                 }
 
 
@@ -1391,7 +1426,7 @@ export class AvaliacaoService {
 
     }
 
-    async buscarResultadoTentativa(tentativaId: number) {
+    async buscarResultadoTentativa(tentativaId: number, userId: number) {
 
         const tentativa =
             await this.prisma.ten_tentativa.findUnique({
@@ -1450,6 +1485,10 @@ export class AvaliacaoService {
                 "Tentativa não encontrada."
             );
 
+        }
+
+        if (tentativa.usu_id !== userId) {
+            throw new ForbiddenException('Tentativa de outro usuário');
         }
 
 
