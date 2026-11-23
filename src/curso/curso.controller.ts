@@ -21,6 +21,7 @@ import { CursoService } from './curso.service.js';
 import { createCursoDto } from './dto/create-curso.dto.js';
 
 import { JwtAuthGuard } from '../auth/guards/jwt.guards.js';
+import { AdminGuard } from '../auth/guards/admin.guard.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 
 @Controller('curso')
@@ -104,7 +105,8 @@ export class CursoController {
 
     @Get('pendentes')
     @UseGuards(
-        JwtAuthGuard
+        JwtAuthGuard,
+        AdminGuard
     )
     async getCursosPendentes() {
 
@@ -116,7 +118,8 @@ export class CursoController {
         'aprovar/:id'
     )
     @UseGuards(
-        JwtAuthGuard
+        JwtAuthGuard,
+        AdminGuard
     )
     async aprovarCurso(
         @Param(
@@ -136,7 +139,8 @@ export class CursoController {
         'rejeitar/:id'
     )
     @UseGuards(
-        JwtAuthGuard
+        JwtAuthGuard,
+        AdminGuard
     )
     async rejeitarCurso(
         @Param(

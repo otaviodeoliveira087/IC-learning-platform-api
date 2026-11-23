@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, Injectable } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateUserProfessorDto } from './dto/create-user-professor.dto.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
-import { usu_usuario } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { s3 }
     from '../config/aws.js';
@@ -10,13 +9,14 @@ import { PutObjectCommand }
     from '@aws-sdk/client-s3';
 import { v4 as uuidv4 }
     from 'uuid';
+import { userSafeSelect } from './user-safe-select.js';
 
 @Injectable()
 export class UsuarioService {
 
     constructor(private readonly prismaService: PrismaService) { }
 
-    async createUser(data: CreateUserDto): Promise<usu_usuario> {
+    async createUser(data: CreateUserDto) {
         const usuarioExistente = await this.prismaService.usu_usuario.findUnique({
             where: { usu_email: data.usu_email }
         });
@@ -28,6 +28,7 @@ export class UsuarioService {
         const hashPassword = await bcrypt.hash(data.usu_senha, 10);
 
         return this.prismaService.usu_usuario.create({
+            select: userSafeSelect,
             data: {
                 usu_nome: data.usu_nome,
                 usu_email: data.usu_email,
@@ -45,7 +46,7 @@ export class UsuarioService {
     async createUserProfessor(
         data: CreateUserProfessorDto,
         file: Express.Multer.File,
-    ): Promise<usu_usuario> {
+    ) {
 
         // Verifica se o currículo foi enviado
         if (!file) {
@@ -110,6 +111,7 @@ export class UsuarioService {
 
         // Cadastra o professor como pendente
         return this.prismaService.usu_usuario.create({
+            select: userSafeSelect,
             data: {
                 usu_nome: data.usu_nome,
                 usu_email: data.usu_email,
@@ -128,8 +130,8 @@ export class UsuarioService {
         });
     }
 
-    async findAllUsers(): Promise<usu_usuario[]> {
-        return this.prismaService.usu_usuario.findMany()
+    async findAllUsers() {
+        return this.prismaService.usu_usuario.findMany({ select: userSafeSelect })
     }
 
     async findOneByEmail(usu_email: string) {
@@ -162,6 +164,7 @@ export class UsuarioService {
 
     async aprovarUsuario(id: number) {
         return this.prismaService.usu_usuario.update({
+            select: userSafeSelect,
             where: {
                 usu_id: id,
             },
@@ -173,6 +176,7 @@ export class UsuarioService {
 
     async rejeitarUsuario(id: number) {
         return this.prismaService.usu_usuario.update({
+            select: userSafeSelect,
             where: {
                 usu_id: id,
             },
