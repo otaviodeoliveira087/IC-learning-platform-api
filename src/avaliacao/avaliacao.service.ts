@@ -259,12 +259,15 @@ export class AvaliacaoService {
                 orderBy: { ten_id: 'desc' },
                 select: {
                     ten_id: true,
-                    tenQuestaos: { select: { que_id: true } },
+                    tenQuestaos: {
+                        orderBy: { tq_id: 'asc' },
+                        select: { que_id: true },
+                    },
                 },
             });
             if (tentativaEmAndamento) {
-                const questoesDaTentativa = new Set(
-                    tentativaEmAndamento.tenQuestaos.map(q => q.que_id));
+                const questoesDaAvaliacao = new Map(
+                    avaliacao.questoes.map(q => [q.que_id, q]));
                 return {
                     tentativaId: tentativaEmAndamento.ten_id,
                     titulo: avaliacao.ava_titulo,
@@ -272,7 +275,9 @@ export class AvaliacaoService {
                     modulo_titulo: avaliacao.modulo.mod_titulo,
                     curso: avaliacao.modulo.cur_curso.cur_id,
                     tempo: avaliacao.ava_tempo_limite,
-                    questoes: avaliacao.questoes.filter(q => questoesDaTentativa.has(q.que_id)),
+                    questoes: tentativaEmAndamento.tenQuestaos
+                        .map(q => questoesDaAvaliacao.get(q.que_id))
+                        .filter(q => q !== undefined),
                 };
             }
 
@@ -445,6 +450,7 @@ export class AvaliacaoService {
                 },
 
                 tenQuestaos: {
+                    orderBy: { tq_id: 'asc' },
                     include: {
                         questao: {
                             include: {
