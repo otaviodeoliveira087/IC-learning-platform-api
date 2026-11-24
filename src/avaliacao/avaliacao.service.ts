@@ -16,6 +16,15 @@ export class AvaliacaoService {
         userId: number,
         roleId: number,
     ) {
+        if (!Array.isArray(dto.questoes) || !dto.questoes.length || dto.questoes.some(questao =>
+            !questao?.texto?.trim() ||
+            !Array.isArray(questao.alternativas) || questao.alternativas.length < 2 ||
+            questao.alternativas.some(alternativa => !alternativa?.texto?.trim()) ||
+            questao.alternativas.filter(alternativa => alternativa.correta).length !== 1
+        )) {
+            throw new BadRequestException('Cada questão precisa de enunciado, duas alternativas e exatamente uma resposta correta');
+        }
+
         const module = await this.prisma.mod_modulo.findUnique({
             where: { mod_id: Number(dto.mod_id) },
             select: { cur_id: true },

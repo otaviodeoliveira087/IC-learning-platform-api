@@ -91,6 +91,12 @@ const assessmentPrisma = {
   },
 };
 const assessment = new AvaliacaoService(assessmentPrisma);
+await assert.rejects(assessment.createAvaliacao({ questoes: [] }, 7, 2), { status: 400 });
+await assert.rejects(assessment.createAvaliacao({
+  questoes: [{ texto: 'Questão', alternativas: [
+    { texto: 'A', correta: true }, { texto: 'B', correta: true },
+  ] }],
+}, 7, 2), { status: 400 });
 await assert.rejects(assessment.buscarTentativa(1, 9), { status: 403 });
 await assert.rejects(assessment.buscarResultadoTentativa(1, 9), { status: 403 });
 await assert.rejects(assessment.finalizarTentativa(1, [], 9), { status: 403 });
