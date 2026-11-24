@@ -54,9 +54,14 @@ await assert.rejects(assessment.iniciarProva(1, 7), { status: 403 });
 let assessmentQuery;
 assessmentPrisma.ava_avaliacao.findUnique = async (query) => {
   assessmentQuery = query;
-  return { questoes: [] };
+  return {
+    modulo: { cur_id: 1, cur_curso: { professor_id: 7 } },
+    questoes: [],
+  };
 };
-await assessment.findAvaliacaoById(1);
+await assert.rejects(assessment.findAvaliacaoById(1, 9, 3), { status: 403 });
+await assert.doesNotReject(assessment.findAvaliacaoById(1, 7, 2));
+await assert.doesNotReject(assessment.findAvaliacaoById(1, 9, 1));
 assert.equal(assessmentQuery.include.questoes.include.alternativa.select.alt_correta, undefined);
 
 const materialPrisma = {

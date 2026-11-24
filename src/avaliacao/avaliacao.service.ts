@@ -339,7 +339,9 @@ export class AvaliacaoService {
     }
 
     async findAvaliacaoById(
-        id: number
+        id: number,
+        userId: number,
+        roleId: number,
     ) {
         const avaliacao = await this.prisma.ava_avaliacao.findUnique({
 
@@ -348,6 +350,11 @@ export class AvaliacaoService {
             },
 
             include: {
+                modulo: {
+                    select: {
+                        cur_curso: { select: { professor_id: true } },
+                    },
+                },
                 questoes: {
                     include: {
                         alternativa: {
@@ -361,6 +368,10 @@ export class AvaliacaoService {
         if (!avaliacao) {
             return null;
         }
+
+        const podeEditar = roleId === 1 ||
+            (roleId === 2 && avaliacao.modulo.cur_curso.professor_id === userId);
+        if (!podeEditar) throw new ForbiddenException('Sem permissão para visualizar esta avaliação');
 
         // Embaralha as questões
         const questoesAleatorias = [...avaliacao.questoes]

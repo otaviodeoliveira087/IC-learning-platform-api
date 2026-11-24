@@ -38,9 +38,10 @@ export class AvaliacaoController {
     @Get(':id')
     @UseGuards(JwtAuthGuard)
     findOne(
-        @Param('id', ParseIntPipe) id: number
+        @Param('id', ParseIntPipe) id: number,
+        @Req() req: any,
     ) {
-        return this.service.findAvaliacaoById(id);
+        return this.service.findAvaliacaoById(id, req.user.usu_id, req.user.id_tipo_usuario);
     }
 
     // INICIAR PROVA
