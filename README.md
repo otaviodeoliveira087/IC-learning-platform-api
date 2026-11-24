@@ -1,98 +1,47 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# IC Learning Platform — API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API NestJS com Prisma e PostgreSQL. O frontend fica no repositório `IC-learning-platform-front`. O estado da implantação e as decisões pendentes estão no `PLANO-EXECUCAO.md` da pasta OTAVIO.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Ambiente local
 
-## Description
+Use Node 22 e npm. Crie `.env` a partir de `.env.example` e preencha as variáveis com valores do ambiente escolhido. Não envie senhas, tokens nem `.env` ao Git.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+| Variável | Uso |
+| --- | --- |
+| `DATABASE_URL` | Conexão da API ao PostgreSQL. No Supabase informado, é o pooler de transações (porta 6543). |
+| `DIRECT_URL` | Conexão dos comandos Prisma. No Supabase informado, é o pooler de sessões (porta 5432). |
+| `JWT_SECRET` | Assinatura dos tokens de login; precisa ser definido antes de iniciar. |
+| `AWS_REGION`, `AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Envio de capas, currículos e materiais ao S3. |
+| `PORT` | Porta HTTP; padrão local 3000, definida automaticamente pelo Cloud Run. |
 
-## Project setup
-
-```bash
-$ npm install
+```powershell
+Copy-Item .env.example .env
+npm ci
+npm run build
+npm run start:dev
 ```
 
-## Compile and run the project
+A API consulta o banco na inicialização. Se `DATABASE_URL` estiver ausente ou inacessível, ela não inicia. Uma resposta HTTP da raiz não substitui o teste de uma rota que consulta o banco, como `GET /curso/all`.
 
-```bash
-# development
-$ npm run start
+## Banco e migrações
 
-# watch mode
-$ npm run start:dev
+Antes de aplicar migrações, confirme o projeto Supabase de destino, o estado de `_prisma_migrations`, os tipos de usuário e material e a existência de usuários, cursos, progresso, avaliações e tentativas. Se houver dados, obtenha backup e revise as migrações antigas que exigem colunas novas ou removem colunas. A auditoria por arquivo está em `PLANO-EXECUCAO.md` na pasta OTAVIO. A migração `20261122221000_seed_lookup_tables` interrompe em caso de conflito de IDs ou nomes; não a use para corrigir dados automaticamente.
 
-# production mode
-$ npm run start:prod
+Somente depois dessa conferência e da validação em uma base descartável, aplique as pendências no banco escolhido:
+
+```powershell
+npx prisma migrate status
+npx prisma migrate deploy
 ```
 
-## Run tests
+O cadastro público cria alunos (tipo 3) e professores pendentes (tipo 2). Não existe fluxo público para criar o primeiro administrador (tipo 1). Confirme se a conta administradora já existe e está ativa antes dos testes de aprovação.
 
-```bash
-# unit tests
-$ npm run test
+## Verificações e entrega
 
-# e2e tests
-$ npm run test:e2e
-
-# test coverage
-$ npm run test:cov
+```powershell
+npm run build
+npx tsc -p tsconfig.build.json --noEmit
+node test/security-check.mjs
 ```
 
-## Deployment
-
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+O script de segurança verifica regras pontuais sem banco. Ele não substitui testes de integração com PostgreSQL e S3. Prepare uma branch, revise o diff e envie ao GitHub. O professor publica a revisão aprovada no Cloud Run e informa a URL e a revisão implantada. Verifique `GET /curso/all` como JSON e percorra os fluxos de cadastro, aprovação, curso, matrícula, material e avaliação antes de considerar a entrega concluída.
