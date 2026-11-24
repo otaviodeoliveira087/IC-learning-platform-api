@@ -4,6 +4,7 @@ import {
     NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class MatriculaService {
@@ -39,13 +40,20 @@ export class MatriculaService {
             );
         }
 
-        return await this.prismaService.mac_matricula.create({
-            data: {
-                cur_id: data.cur_id,
-                usu_id: data.usu_id,
-                mac_progresso: 0,
-            },
-        });
+        try {
+            return await this.prismaService.mac_matricula.create({
+                data: {
+                    cur_id: data.cur_id,
+                    usu_id: data.usu_id,
+                    mac_progresso: 0,
+                },
+            });
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+                throw new BadRequestException('Usuário já matriculado nesse curso');
+            }
+            throw error;
+        }
     }
 
     async buscarMatriculaCurso(

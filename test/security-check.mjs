@@ -4,6 +4,7 @@ import { AvaliacaoService } from '../dist/src/avaliacao/avaliacao.service.js';
 import { MaterialService } from '../dist/src/material/material.service.js';
 import { CursoService } from '../dist/src/curso/curso.service.js';
 import { MatriculaService } from '../dist/src/matricula/matricula.service.js';
+import { Prisma } from '@prisma/client';
 
 const prisma = {
   cur_curso: {
@@ -121,5 +122,17 @@ const enrollments = new MatriculaService({
 await assert.rejects(enrollments.createMatricula({ cur_id: 1, usu_id: 9 }), { status: 400 });
 course.cur_status = 'ATIVO';
 assert.equal((await enrollments.createMatricula({ cur_id: 1, usu_id: 9 })).mac_id, 2);
+const concurrentEnrollments = new MatriculaService({
+  cur_curso: { findUnique: async () => ({ cur_status: 'ATIVO' }) },
+  mac_matricula: {
+    findFirst: async () => null,
+    create: async () => {
+      throw new Prisma.PrismaClientKnownRequestError('Duplicada', {
+        code: 'P2002', clientVersion: '7.8.0',
+      });
+    },
+  },
+});
+await assert.rejects(concurrentEnrollments.createMatricula({ cur_id: 1, usu_id: 9 }), { status: 400 });
 
 console.log('Verificações de acesso e respostas inválidas: OK');

@@ -177,6 +177,8 @@ model mac_matricula {
   cur_curso     cur_curso       @relation(fields: [cur_id], references: [cur_id])
   usu_usuario   usu_usuario     @relation(fields: [usu_id], references: [usu_id])
   pro_progresso pro_progresso[]
+
+  @@unique([usu_id, cur_id])
 }
 
 model rev_revisao_avaliacao {
