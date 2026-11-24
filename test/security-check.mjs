@@ -6,6 +6,7 @@ import { CursoService } from '../dist/src/curso/curso.service.js';
 import { MatriculaService } from '../dist/src/matricula/matricula.service.js';
 import { Prisma } from '@prisma/client';
 import { ModuloService } from '../dist/src/modulo/modulo.service.js';
+import { JwtStrategy } from '../dist/src/auth/strategies/jwt.strategy.js';
 
 const prisma = {
   cur_curso: {
@@ -22,6 +23,22 @@ const modules = new ModuloService({
 });
 await assert.rejects(modules.findModulesByCourse(1, 9, 3), { status: 403 });
 assert.equal((await modules.findModulesByCourse(1, 7, 2)).length, 1);
+
+const previousJwtSecret = process.env.JWT_SECRET;
+process.env.JWT_SECRET = 'test-only-secret';
+let currentUser = {
+  usu_id: 7, usu_nome: 'Aluno', usu_email: 'aluno@example.test',
+  usu_status: 'ATIVO', tiu_id: 3,
+};
+const jwt = new JwtStrategy({
+  usu_usuario: { findUnique: async () => currentUser },
+});
+assert.equal((await jwt.validate({ usu_id: 7, id_tipo_usuario: 1 })).id_tipo_usuario, 3);
+currentUser.usu_status = 'REJEITADO';
+await assert.rejects(jwt.validate({ usu_id: 7 }), { status: 401 });
+await assert.rejects(jwt.validate({ usu_id: '7' }), { status: 401 });
+if (previousJwtSecret === undefined) delete process.env.JWT_SECRET;
+else process.env.JWT_SECRET = previousJwtSecret;
 
 const attempt = {
   usu_id: 7,
