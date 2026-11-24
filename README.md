@@ -25,7 +25,7 @@ A API consulta o banco na inicialização. Se `DATABASE_URL` estiver ausente ou 
 
 ## Banco e migrações
 
-Antes de aplicar migrações, confirme o projeto Supabase de destino, o estado de `_prisma_migrations`, os tipos de usuário e material e a existência de usuários, cursos, progresso, avaliações e tentativas. Se houver dados, obtenha backup e revise as migrações antigas que exigem colunas novas ou removem colunas. A auditoria por arquivo está em `PLANO-EXECUCAO.md` na pasta OTAVIO. A migração `20261122221000_seed_lookup_tables` interrompe em caso de conflito de IDs ou nomes; não a use para corrigir dados automaticamente.
+Antes de aplicar migrações, confirme o projeto Supabase de destino, o estado de `_prisma_migrations`, os tipos de usuário e material e a existência de usuários, cursos, progresso, avaliações e tentativas. Se houver dados, obtenha backup e revise as migrações antigas que exigem colunas novas ou removem colunas. A auditoria por arquivo está em `PLANO-EXECUCAO.md` na pasta OTAVIO. A migração `20261122221000_seed_lookup_tables` interrompe em caso de conflito de IDs ou nomes; a `20261124225800_unique_enrollment` interrompe se já houver matrículas duplicadas. Nenhuma delas corrige dados automaticamente.
 
 Somente depois dessa conferência e da validação em uma base descartável, aplique as pendências no banco escolhido:
 
