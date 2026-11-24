@@ -184,6 +184,9 @@ export class AvaliacaoService {
                     },
                 });
 
+            if (qtdTentativas >= 4) {
+                throw new BadRequestException('Você já realizou todas as tentativas disponíveis.');
+            }
 
             /*
              * ==========================================
@@ -240,6 +243,28 @@ export class AvaliacaoService {
 
                 }
 
+            }
+
+            const tentativaEmAndamento = await tx.ten_tentativa.findFirst({
+                where: { usu_id: usuarioId, ava_id: avaId, ten_concluida: false },
+                orderBy: { ten_id: 'desc' },
+                select: {
+                    ten_id: true,
+                    tenQuestaos: { select: { que_id: true } },
+                },
+            });
+            if (tentativaEmAndamento) {
+                const questoesDaTentativa = new Set(
+                    tentativaEmAndamento.tenQuestaos.map(q => q.que_id));
+                return {
+                    tentativaId: tentativaEmAndamento.ten_id,
+                    titulo: avaliacao.ava_titulo,
+                    modulo: avaliacao.modulo.mod_id,
+                    modulo_titulo: avaliacao.modulo.mod_titulo,
+                    curso: avaliacao.modulo.cur_curso.cur_id,
+                    tempo: avaliacao.ava_tempo_limite,
+                    questoes: avaliacao.questoes.filter(q => questoesDaTentativa.has(q.que_id)),
+                };
             }
 
 
@@ -1775,6 +1800,17 @@ export class AvaliacaoService {
 
         }
 
+        const concluidas = await this.prisma.ten_tentativa.count({
+            where: {
+                usu_id: usuarioId,
+                ava_id: tentativa.ava_id,
+                ten_concluida: true,
+            },
+        });
+        if (concluidas < 3 || concluidas >= 4) {
+            throw new BadRequestException('Solicitação disponível após três tentativas reprovadas.');
+        }
+
 
         /*
          * Verifica se já existe solicitação
@@ -2120,6 +2156,7 @@ export class AvaliacaoService {
                 where: {
                     usu_id: usuarioId,
                     ava_id: avaliacaoId,
+                    ten_concluida: true,
                 },
             });
         return qtd;

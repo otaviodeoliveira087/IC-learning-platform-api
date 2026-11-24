@@ -106,6 +106,66 @@ tx.ava_avaliacao = assessmentPrisma.ava_avaliacao;
 tx.mac_matricula = { findFirst: async () => null };
 await assert.rejects(assessment.iniciarProva(1, 7), { status: 403 });
 
+let completedAttempts = 4;
+let unfinishedAttempt = null;
+let approvedReview = null;
+let createdAttempts = 0;
+const startTx = {
+  ava_avaliacao: { findUnique: async () => ({
+    ava_titulo: 'Prova', ava_tempo_limite: 2,
+    modulo: { mod_id: 1, mod_titulo: 'Módulo', cur_curso: { cur_id: 1 } },
+    questoes: [{ que_id: 11, alternativa: [] }],
+  }) },
+  mac_matricula: { findFirst: async () => ({ mac_id: 1 }) },
+  ten_tentativa: {
+    count: async () => completedAttempts,
+    findFirst: async () => unfinishedAttempt,
+    create: async () => { createdAttempts++; return { ten_id: 56 }; },
+  },
+  rev_revisao_avaliacao: { findFirst: async () => approvedReview },
+  ten_questao: { createMany: async () => ({ count: 1 }) },
+};
+const startPrisma = {
+  $transaction: async (callback) => callback(startTx),
+  ten_tentativa: { count: async (query) => {
+    assert.equal(query.where.ten_concluida, true);
+    return completedAttempts;
+  } },
+};
+const starts = new AvaliacaoService(startPrisma);
+await assert.rejects(starts.iniciarProva(1, 7), { status: 400 });
+completedAttempts = 2;
+unfinishedAttempt = { ten_id: 55, tenQuestaos: [{ que_id: 11 }] };
+assert.equal((await starts.iniciarProva(1, 7)).tentativaId, 55);
+assert.equal(createdAttempts, 0);
+unfinishedAttempt = null;
+completedAttempts = 3;
+await assert.rejects(starts.iniciarProva(1, 7), { status: 400 });
+approvedReview = { rev_id: 1 };
+assert.equal((await starts.iniciarProva(1, 7)).tentativaId, 56);
+assert.equal(createdAttempts, 1);
+assert.equal(await starts.qtdTentativas(7, 1), 3);
+const reviewPrisma = {
+  ten_tentativa: {
+    findUnique: async () => ({
+      ten_id: 55, usu_id: 7, ava_id: 1, ten_concluida: true,
+      ten_nota: 5, ava_avaliacao: { ava_id: 1 },
+    }),
+    count: async () => completedAttempts,
+  },
+  rev_revisao_avaliacao: {
+    findFirst: async () => null,
+    create: async () => ({ rev_id: 1 }),
+  },
+};
+const reviews = new AvaliacaoService(reviewPrisma);
+completedAttempts = 2;
+await assert.rejects(reviews.solicitarRevisao(55, 7), { status: 400 });
+completedAttempts = 3;
+assert.equal((await reviews.solicitarRevisao(55, 7)).rev_id, 1);
+completedAttempts = 4;
+await assert.rejects(reviews.solicitarRevisao(55, 7), { status: 400 });
+
 let assessmentQuery;
 assessmentPrisma.ava_avaliacao.findUnique = async (query) => {
   assessmentQuery = query;
