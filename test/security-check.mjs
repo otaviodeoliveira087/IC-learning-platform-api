@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { assertCourseEditor } from '../dist/src/auth/course-access.js';
 import { AvaliacaoService } from '../dist/src/avaliacao/avaliacao.service.js';
 import { MaterialService } from '../dist/src/material/material.service.js';
+import { CursoService } from '../dist/src/curso/curso.service.js';
+import { MatriculaService } from '../dist/src/matricula/matricula.service.js';
 
 const prisma = {
   cur_curso: {
@@ -72,5 +74,52 @@ const materialPrisma = {
 const material = new MaterialService(materialPrisma);
 await assert.rejects(material.recalcularProgressoDoUsuario(1, 9), { status: 403 });
 await assert.rejects(material.concluirMaterial(1, 1, 9), { status: 403 });
+
+const course = {
+  cur_id: 1,
+  professor_id: 7,
+  cur_status: 'ATIVO',
+  cur_conteudo_modulos: 'https://example.test/proposta.pdf',
+  modulos: [{ materais: [{ mat_id: 1, mat_url: 'https://example.test/material.pdf' }], avaliacao: null }],
+};
+let enrollment = null;
+const coursePrisma = {
+  cur_curso: { findUnique: async () => course },
+  mac_matricula: { findFirst: async () => enrollment },
+};
+const courses = new CursoService(coursePrisma);
+const coursePreview = await courses.findCursoById(1, 9, 3);
+assert.equal(coursePreview.modulos[0].materais[0].mat_url, null);
+assert.equal(coursePreview.cur_conteudo_modulos, null);
+enrollment = { mac_id: 1 };
+assert.equal((await courses.findCursoById(1, 9, 3)).modulos[0].materais[0].mat_url,
+  'https://example.test/material.pdf');
+course.cur_status = 'PENDENTE';
+await assert.rejects(courses.findCursoById(1, 9, 3), { status: 404 });
+assert.equal((await courses.findCursoById(1, 7, 2)).modulos[0].materais[0].mat_url,
+  'https://example.test/material.pdf');
+assert.equal((await courses.findCursoById(1, 7, 2)).cur_conteudo_modulos,
+  'https://example.test/proposta.pdf');
+
+let publicCourseQuery;
+coursePrisma.cur_curso.findMany = async (query) => {
+  publicCourseQuery = query;
+  return [];
+};
+await courses.findAllCursos();
+assert.equal(publicCourseQuery.select.cur_conteudo_modulos, undefined);
+await courses.findCursoByTitulo('teste');
+assert.equal(publicCourseQuery.select.cur_conteudo_modulos, undefined);
+
+const enrollments = new MatriculaService({
+  cur_curso: { findUnique: async () => ({ cur_status: course.cur_status }) },
+  mac_matricula: {
+    findFirst: async () => null,
+    create: async () => ({ mac_id: 2 }),
+  },
+});
+await assert.rejects(enrollments.createMatricula({ cur_id: 1, usu_id: 9 }), { status: 400 });
+course.cur_status = 'ATIVO';
+assert.equal((await enrollments.createMatricula({ cur_id: 1, usu_id: 9 })).mac_id, 2);
 
 console.log('Verificações de acesso e respostas inválidas: OK');

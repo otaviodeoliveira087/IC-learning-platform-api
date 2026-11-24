@@ -172,6 +172,7 @@ export class CursoController {
         return this.cursoService.findCursoById(
             Number(id),
             user.usu_id,
+            user.id_tipo_usuario,
         );
     }
 

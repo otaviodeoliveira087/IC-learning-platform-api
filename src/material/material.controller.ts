@@ -13,6 +13,7 @@ import {
 
 import { FileInterceptor } from '@nestjs/platform-express';
 import { JwtAuthGuard } from '../auth/guards/jwt.guards.js';
+import { AdminGuard } from '../auth/guards/admin.guard.js';
 
 import { MaterialService } from './material.service.js';
 import { CreateMaterialDto } from './dto/create-material.dto.js';
@@ -25,6 +26,7 @@ export class MaterialController {
     ) { }
 
     @Get('all')
+    @UseGuards(JwtAuthGuard, AdminGuard)
     async findAllMaterials() {
         return this.materialService.findAllMaterials();
     }

@@ -1,6 +1,7 @@
 import {
     Injectable,
     BadRequestException,
+    NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -14,6 +15,15 @@ export class MatriculaService {
         cur_id: number;
         usu_id: number;
     }) {
+
+        const curso = await this.prismaService.cur_curso.findUnique({
+            where: { cur_id: data.cur_id },
+            select: { cur_status: true },
+        });
+        if (!curso) throw new NotFoundException('Curso não encontrado');
+        if (curso.cur_status !== 'ATIVO') {
+            throw new BadRequestException('Este curso não aceita matrículas');
+        }
 
         const matriculaExistente =
             await this.prismaService.mac_matricula.findFirst({

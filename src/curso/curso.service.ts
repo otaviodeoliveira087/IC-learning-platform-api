@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { createCursoDto } from './dto/create-curso.dto.js';
@@ -93,12 +93,19 @@ export class CursoService {
             where: {
                 cur_status: 'ATIVO',
             },
+            select: {
+                cur_id: true,
+                cur_titulo: true,
+                cur_descricao: true,
+                cur_capa_url: true,
+            },
         });
     }
 
     async findCursoById(
         id: number,
         usuarioId: number,
+        tipoUsuarioId: number,
     ) {
         const curso =
             await this.prismaService.cur_curso.findUnique({
@@ -144,11 +151,26 @@ export class CursoService {
             return null;
         }
 
+        const podeEditar = tipoUsuarioId === 1 ||
+            (tipoUsuarioId === 2 && curso.professor_id === usuarioId);
+        if (curso.cur_status !== 'ATIVO' && !podeEditar) {
+            throw new NotFoundException('Curso não encontrado');
+        }
+
+        const matricula = podeEditar ? null : await this.prismaService.mac_matricula.findFirst({
+            where: { usu_id: usuarioId, cur_id: curso.cur_id },
+            select: { mac_id: true },
+        });
+        const podeVerMateriais = podeEditar || !!matricula;
+
         return {
             ...curso,
+            cur_conteudo_modulos: podeEditar ? curso.cur_conteudo_modulos : null,
             modulos: curso.modulos.map((modulo) => {
+                const materiais = modulo.materais.map((material) =>
+                    podeVerMateriais ? material : { ...material, mat_url: null });
                 if (!modulo.avaliacao) {
-                    return modulo;
+                    return { ...modulo, materais: materiais };
                 }
 
                 const tentativa =
@@ -156,6 +178,7 @@ export class CursoService {
 
                 return {
                     ...modulo,
+                    materais: materiais,
                     avaliacao: {
                         ava_id: modulo.avaliacao.ava_id,
                         ava_titulo: modulo.avaliacao.ava_titulo,
@@ -236,6 +259,12 @@ export class CursoService {
                     mode: 'insensitive',
                 },
                 cur_status: 'ATIVO',
+            },
+            select: {
+                cur_id: true,
+                cur_titulo: true,
+                cur_descricao: true,
+                cur_capa_url: true,
             },
         });
     }
