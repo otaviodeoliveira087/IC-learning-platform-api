@@ -10,6 +10,7 @@ import { PutObjectCommand }
 import { v4 as uuidv4 }
     from 'uuid';
 import { userSafeSelect } from './user-safe-select.js';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class UsuarioService {
@@ -27,20 +28,27 @@ export class UsuarioService {
 
         const hashPassword = await bcrypt.hash(data.usu_senha, 10);
 
-        return this.prismaService.usu_usuario.create({
-            select: userSafeSelect,
-            data: {
-                usu_nome: data.usu_nome,
-                usu_email: data.usu_email,
-                usu_senha: hashPassword,
+        try {
+            return await this.prismaService.usu_usuario.create({
+                select: userSafeSelect,
+                data: {
+                    usu_nome: data.usu_nome,
+                    usu_email: data.usu_email,
+                    usu_senha: hashPassword,
 
-                tiu_tipo_usuario: {
-                    connect: {
-                        tiu_id: 3
+                    tiu_tipo_usuario: {
+                        connect: {
+                            tiu_id: 3
+                        }
                     }
                 }
+            });
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+                throw new ConflictException('Usuário já cadastrado');
             }
-        });
+            throw error;
+        }
     }
 
     async createUserProfessor(
@@ -110,24 +118,31 @@ export class UsuarioService {
         );
 
         // Cadastra o professor como pendente
-        return this.prismaService.usu_usuario.create({
-            select: userSafeSelect,
-            data: {
-                usu_nome: data.usu_nome,
-                usu_email: data.usu_email,
-                usu_senha: hashPassword,
-                usu_proposta: data.usu_proposta,
-                usu_curriculo: pdfUrl,
-                usu_lattes: data.usu_lattes,
-                usu_status: 'PENDENTE',
+        try {
+            return await this.prismaService.usu_usuario.create({
+                select: userSafeSelect,
+                data: {
+                    usu_nome: data.usu_nome,
+                    usu_email: data.usu_email,
+                    usu_senha: hashPassword,
+                    usu_proposta: data.usu_proposta,
+                    usu_curriculo: pdfUrl,
+                    usu_lattes: data.usu_lattes,
+                    usu_status: 'PENDENTE',
 
-                tiu_tipo_usuario: {
-                    connect: {
-                        tiu_id: 2,
+                    tiu_tipo_usuario: {
+                        connect: {
+                            tiu_id: 2,
+                        },
                     },
                 },
-            },
-        });
+            });
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+                throw new ConflictException('Usuário já cadastrado');
+            }
+            throw error;
+        }
     }
 
     async findAllUsers() {
@@ -207,5 +222,5 @@ export class UsuarioService {
             alunos,
             professores,
         };
-    } F
+    }
 }

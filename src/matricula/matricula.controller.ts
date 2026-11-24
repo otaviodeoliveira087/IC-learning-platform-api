@@ -25,8 +25,6 @@ export class MatriculaController {
         @Body() body: CreateMatriculaDto,
         @Request() req,
     ) {
-        console.log(req.user);
-
         return await this.matriculaService.createMatricula({
             cur_id: body.cur_id,
             usu_id: req.user.usu_id,

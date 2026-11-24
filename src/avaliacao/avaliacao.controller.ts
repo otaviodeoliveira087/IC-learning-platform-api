@@ -136,8 +136,6 @@ export class AvaliacaoController {
     @Get("revisoes/professor")
     async buscarSolicitacoesProfessor(@Req() req: any) {
 
-        console.log("USUÁRIO AUTENTICADO:", req.user);
-
         const professorId = req.user.usu_id;
 
         return this.service.buscarSolicitacoesRevisaoProfessor(

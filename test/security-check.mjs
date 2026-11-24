@@ -7,6 +7,10 @@ import { MatriculaService } from '../dist/src/matricula/matricula.service.js';
 import { Prisma } from '@prisma/client';
 import { ModuloService } from '../dist/src/modulo/modulo.service.js';
 import { JwtStrategy } from '../dist/src/auth/strategies/jwt.strategy.js';
+import { ValidationPipe } from '@nestjs/common';
+import { CreateUserDto } from '../dist/src/usuario/dto/create-user.dto.js';
+import { CreateUserProfessorDto } from '../dist/src/usuario/dto/create-user-professor.dto.js';
+import { UsuarioService } from '../dist/src/usuario/usuario.service.js';
 
 const prisma = {
   cur_curso: {
@@ -39,6 +43,30 @@ await assert.rejects(jwt.validate({ usu_id: 7 }), { status: 401 });
 await assert.rejects(jwt.validate({ usu_id: '7' }), { status: 401 });
 if (previousJwtSecret === undefined) delete process.env.JWT_SECRET;
 else process.env.JWT_SECRET = previousJwtSecret;
+
+const registrationPipe = new ValidationPipe({
+  whitelist: true, forbidNonWhitelisted: true, transform: true,
+});
+const registration = {
+  usu_nome: 'Pessoa', usu_email: 'pessoa@example.test', usu_senha: 'Senha!123',
+};
+await assert.doesNotReject(registrationPipe.transform(registration,
+  { type: 'body', metatype: CreateUserDto }));
+await assert.rejects(registrationPipe.transform({ ...registration, tiu_id: 1 },
+  { type: 'body', metatype: CreateUserDto }), { status: 400 });
+await assert.rejects(registrationPipe.transform(registration,
+  { type: 'body', metatype: CreateUserProfessorDto }), { status: 400 });
+const duplicateRegistration = new UsuarioService({
+  usu_usuario: {
+    findUnique: async () => null,
+    create: async () => {
+      throw new Prisma.PrismaClientKnownRequestError('Duplicado', {
+        code: 'P2002', clientVersion: '7.8.0',
+      });
+    },
+  },
+});
+await assert.rejects(duplicateRegistration.createUser(registration), { status: 409 });
 
 const attempt = {
   usu_id: 7,

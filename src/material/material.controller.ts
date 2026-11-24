@@ -56,9 +56,6 @@ export class MaterialController {
         @Req() req: any,
     ) {
 
-        console.log("matId:", matId);
-        console.log("mac_id:", mac_id);
-
         return this.materialService.concluirMaterial(
             Number(mac_id),
             Number(matId),

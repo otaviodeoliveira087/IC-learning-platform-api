@@ -23,8 +23,6 @@ export class AvaliacaoService {
         if (!module) throw new NotFoundException('Módulo não encontrado');
         await assertCourseEditor(this.prisma, module.cur_id, userId, roleId);
 
-        console.log(JSON.stringify(dto, null, 2));
-
         return this.prisma.$transaction(
             async (tx) => {
 
