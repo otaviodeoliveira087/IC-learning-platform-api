@@ -20,8 +20,12 @@ export class ModuloService {
     }
     
     async findModulesByCourse(
-        cur_id: number
+        cur_id: number,
+        userId: number,
+        roleId: number,
     ) {
+
+        await assertCourseEditor(this.prismaService, cur_id, userId, roleId);
 
         return this.prismaService.mod_modulo.findMany({
             where: {

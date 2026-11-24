@@ -5,6 +5,7 @@ import { MaterialService } from '../dist/src/material/material.service.js';
 import { CursoService } from '../dist/src/curso/curso.service.js';
 import { MatriculaService } from '../dist/src/matricula/matricula.service.js';
 import { Prisma } from '@prisma/client';
+import { ModuloService } from '../dist/src/modulo/modulo.service.js';
 
 const prisma = {
   cur_curso: {
@@ -15,6 +16,12 @@ await assert.doesNotReject(assertCourseEditor(prisma, 1, 7, 2));
 await assert.doesNotReject(assertCourseEditor(prisma, 1, 9, 1));
 await assert.rejects(assertCourseEditor(prisma, 1, 9, 2), { status: 403 });
 await assert.rejects(assertCourseEditor(prisma, 1, 7, 3), { status: 403 });
+const modules = new ModuloService({
+  ...prisma,
+  mod_modulo: { findMany: async () => [{ mod_id: 1 }] },
+});
+await assert.rejects(modules.findModulesByCourse(1, 9, 3), { status: 403 });
+assert.equal((await modules.findModulesByCourse(1, 7, 2)).length, 1);
 
 const attempt = {
   usu_id: 7,
