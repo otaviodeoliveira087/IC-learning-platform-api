@@ -120,6 +120,8 @@ export class AvaliacaoService {
     ) {
 
         return this.prisma.$transaction(async tx => {
+            // Duas chamadas simultâneas não podem criar tentativas abertas distintas.
+            await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(CAST(${avaId} AS integer), CAST(${usuarioId} AS integer))`;
 
             /*
              * Busca a avaliação
@@ -167,6 +169,9 @@ export class AvaliacaoService {
                 throw new NotFoundException(
                     "Avaliação não encontrada."
                 );
+            }
+            if (!avaliacao.questoes.length || avaliacao.ava_tempo_limite < 1) {
+                throw new BadRequestException('Avaliação sem questões ou prazo válido');
             }
 
             const matricula = await tx.mac_matricula.findFirst({
@@ -259,25 +264,11 @@ export class AvaliacaoService {
                 orderBy: { ten_id: 'desc' },
                 select: {
                     ten_id: true,
-                    tenQuestaos: {
-                        orderBy: { tq_id: 'asc' },
-                        select: { que_id: true },
-                    },
                 },
             });
             if (tentativaEmAndamento) {
-                const questoesDaAvaliacao = new Map(
-                    avaliacao.questoes.map(q => [q.que_id, q]));
                 return {
                     tentativaId: tentativaEmAndamento.ten_id,
-                    titulo: avaliacao.ava_titulo,
-                    modulo: avaliacao.modulo.mod_id,
-                    modulo_titulo: avaliacao.modulo.mod_titulo,
-                    curso: avaliacao.modulo.cur_curso.cur_id,
-                    tempo: avaliacao.ava_tempo_limite,
-                    questoes: tentativaEmAndamento.tenQuestaos
-                        .map(q => questoesDaAvaliacao.get(q.que_id))
-                        .filter(q => q !== undefined),
                 };
             }
 
@@ -366,8 +357,7 @@ export class AvaliacaoService {
 
                 tempo:
                     avaliacao.ava_tempo_limite,
-
-                questoes,
+                total: questoes.length,
 
             };
 
@@ -421,16 +411,11 @@ export class AvaliacaoService {
         };
     }
 
-    async buscarTentativa(
-        id: number,
-        userId: number,
-    ) {
-
-        const tentativa = await this.prisma.ten_tentativa.findUnique({
-            where: {
-                ten_id: id,
-            },
-
+    private async carregarTentativa(tx: any, id: number, userId: number) {
+        // Serializa respostas, recargas e expirações da mesma tentativa.
+        await tx.$queryRaw`SELECT "ten_id" FROM "ten_tentativa" WHERE "ten_id" = ${id} FOR UPDATE`;
+        const tentativa = await tx.ten_tentativa.findUnique({
+            where: { ten_id: id },
             include: {
                 ava_avaliacao: {
                     include: {
@@ -438,27 +423,20 @@ export class AvaliacaoService {
                             select: {
                                 mod_id: true,
                                 mod_titulo: true,
-                                cur_curso: {
-                                    select: {
-                                        cur_id: true,
-                                        cur_titulo: true,
-                                    },
-                                },
+                                cur_curso: { select: { cur_id: true } },
                             },
                         },
                     },
                 },
-
                 tenQuestaos: {
                     orderBy: { tq_id: 'asc' },
                     include: {
                         questao: {
-                            include: {
+                            select: {
+                                que_id: true,
+                                que_texto: true,
                                 alternativa: {
-                                    select: {
-                                        alt_id: true,
-                                        alt_texto: true,
-                                    },
+                                    select: { alt_id: true, alt_texto: true },
                                 },
                             },
                         },
@@ -466,29 +444,122 @@ export class AvaliacaoService {
                 },
             },
         });
-
-        if (!tentativa)
-            throw new NotFoundException();
-
+        if (!tentativa) throw new NotFoundException('Tentativa não encontrada');
         if (tentativa.usu_id !== userId)
             throw new ForbiddenException('Tentativa de outro usuário');
+        return tentativa;
+    }
 
+    private async avancarQuestoesExpiradas(tx: any, tentativa: any) {
+        if (tentativa.ten_concluida || !tentativa.ten_prazo_questao) return;
+        const duracao = tentativa.ava_avaliacao.ava_tempo_limite * 60_000;
+        const agora = Date.now();
+        let indice = tentativa.ten_questao_atual;
+        let prazo = tentativa.ten_prazo_questao.getTime();
+        while (indice < tentativa.tenQuestaos.length && prazo <= agora) {
+            indice++;
+            prazo += duracao;
+        }
+        if (indice === tentativa.ten_questao_atual) return;
+        tentativa.ten_questao_atual = indice;
+        tentativa.ten_prazo_questao = indice < tentativa.tenQuestaos.length
+            ? new Date(prazo) : null;
+        await tx.ten_tentativa.update({
+            where: { ten_id: tentativa.ten_id },
+            data: {
+                ten_questao_atual: tentativa.ten_questao_atual,
+                ten_prazo_questao: tentativa.ten_prazo_questao,
+            },
+        });
+    }
+
+    private estadoTentativa(tentativa: any) {
+        const iniciada = tentativa.ten_prazo_questao !== null ||
+            tentativa.ten_questao_atual > 0;
+        const prontaParaFinalizar = !tentativa.ten_concluida &&
+            tentativa.ten_questao_atual >= tentativa.tenQuestaos.length && iniciada;
         return {
-
             tentativaId: tentativa.ten_id,
-
             titulo: tentativa.ava_avaliacao.ava_titulo,
-
             tempo: tentativa.ava_avaliacao.ava_tempo_limite,
-
             modulo_titulo: tentativa.ava_avaliacao.modulo.mod_titulo,
-
             curso: tentativa.ava_avaliacao.modulo.cur_curso.cur_id,
-
-            questoes: tentativa.tenQuestaos.map(q => q.questao),
-
+            total: tentativa.tenQuestaos.length,
+            indiceAtual: tentativa.ten_questao_atual,
+            prazo: tentativa.ten_prazo_questao,
+            agora: new Date(),
+            questao: iniciada && !prontaParaFinalizar && !tentativa.ten_concluida
+                ? tentativa.tenQuestaos[tentativa.ten_questao_atual]?.questao ?? null
+                : null,
+            iniciada,
+            prontaParaFinalizar,
+            concluida: tentativa.ten_concluida,
         };
+    }
 
+    async buscarTentativa(id: number, userId: number) {
+        return this.prisma.$transaction(async tx => {
+            const tentativa = await this.carregarTentativa(tx, id, userId);
+            await this.avancarQuestoesExpiradas(tx, tentativa);
+            return this.estadoTentativa(tentativa);
+        });
+    }
+
+    async abrirTentativa(id: number, userId: number) {
+        return this.prisma.$transaction(async tx => {
+            const tentativa = await this.carregarTentativa(tx, id, userId);
+            if (tentativa.ten_concluida)
+                throw new BadRequestException('Essa prova já foi finalizada');
+            if (!tentativa.ten_prazo_questao && tentativa.ten_questao_atual === 0) {
+                const agora = new Date();
+                tentativa.ten_dataInicio = agora;
+                tentativa.ten_prazo_questao = new Date(
+                    agora.getTime() + tentativa.ava_avaliacao.ava_tempo_limite * 60_000);
+                await tx.ten_tentativa.update({
+                    where: { ten_id: id },
+                    data: {
+                        ten_dataInicio: tentativa.ten_dataInicio,
+                        ten_prazo_questao: tentativa.ten_prazo_questao,
+                    },
+                });
+            }
+            await this.avancarQuestoesExpiradas(tx, tentativa);
+            return this.estadoTentativa(tentativa);
+        });
+    }
+
+    async responderQuestao(id: number, userId: number, queId: number, altId: number) {
+        if (!Number.isSafeInteger(queId) || !Number.isSafeInteger(altId))
+            throw new BadRequestException('Resposta inválida');
+        return this.prisma.$transaction(async tx => {
+            const tentativa = await this.carregarTentativa(tx, id, userId);
+            if (tentativa.ten_concluida)
+                throw new BadRequestException('Essa prova já foi finalizada');
+            if (!tentativa.ten_prazo_questao && tentativa.ten_questao_atual === 0)
+                throw new BadRequestException('Inicie a prova antes de responder');
+            await this.avancarQuestoesExpiradas(tx, tentativa);
+            const atual = tentativa.tenQuestaos[tentativa.ten_questao_atual]?.questao;
+            if (!atual || !tentativa.ten_prazo_questao || atual.que_id !== queId)
+                return { ...this.estadoTentativa(tentativa), respostaAceita: false };
+            if (!atual.alternativa.some((alt: any) => alt.alt_id === altId))
+                throw new BadRequestException('Alternativa não pertence à questão');
+
+            await tx.res_resposta.create({
+                data: { ten_id: id, que_id: queId, alt_id: altId },
+            });
+            tentativa.ten_questao_atual++;
+            tentativa.ten_prazo_questao = tentativa.ten_questao_atual < tentativa.tenQuestaos.length
+                ? new Date(Date.now() + tentativa.ava_avaliacao.ava_tempo_limite * 60_000)
+                : null;
+            await tx.ten_tentativa.update({
+                where: { ten_id: id },
+                data: {
+                    ten_questao_atual: tentativa.ten_questao_atual,
+                    ten_prazo_questao: tentativa.ten_prazo_questao,
+                },
+            });
+            return { ...this.estadoTentativa(tentativa), respostaAceita: true };
+        });
     }
 
     private async recalcularProgressoCurso(
@@ -696,14 +767,11 @@ export class AvaliacaoService {
 
     async finalizarTentativa(
         tentativaId: number,
-        respostas: {
-            que_id: number;
-            alt_id: number;
-        }[],
         userId: number,
     ) {
 
         return this.prisma.$transaction(async tx => {
+            await tx.$queryRaw`SELECT "ten_id" FROM "ten_tentativa" WHERE "ten_id" = ${tentativaId} FOR UPDATE`;
 
             /*
              * ==========================================
@@ -766,6 +834,11 @@ export class AvaliacaoService {
 
             }
 
+            await this.avancarQuestoesExpiradas(tx, tentativa);
+            if (tentativa.ten_questao_atual < tentativa.tenQuestaos.length) {
+                throw new BadRequestException('Ainda há questões com tempo disponível');
+            }
+
 
             /*
              * ==========================================
@@ -773,100 +846,15 @@ export class AvaliacaoService {
              * ==========================================
              */
 
+            const respostasSalvas = await tx.res_resposta.findMany({
+                where: { ten_id: tentativa.ten_id },
+                select: { que_id: true, alt_id: true },
+            });
             let acertos = 0;
-
-            if (!Array.isArray(respostas)) {
-                throw new BadRequestException('Respostas inválidas');
-            }
-            const questoesRespondidas = new Set<number>();
-
-
-            for (const resposta of respostas) {
-
-                const questao =
-                    tentativa.tenQuestaos.find(
-                        q =>
-                            q.que_id ===
-                            resposta.que_id
-                    );
-
-
-                if (!questao || questoesRespondidas.has(resposta.que_id)) {
-                    throw new BadRequestException('Questão inválida ou repetida');
-                }
-                questoesRespondidas.add(resposta.que_id);
-                if (!questao.questao.alternativa.some(a => a.alt_id === resposta.alt_id)) {
-                    throw new BadRequestException('Alternativa não pertence à questão');
-                }
-
-
-                /*
-                 * Busca alternativa correta
-                 */
-
-                const alternativaCorreta =
-                    questao.questao.alternativa.find(
-                        alternativa =>
-                            alternativa.alt_correta === true
-                    );
-
-
-                /*
-                 * Verifica acerto
-                 */
-
-                if (
-                    alternativaCorreta &&
-                    alternativaCorreta.alt_id ===
-                    resposta.alt_id
-                ) {
-
-                    acertos++;
-
-                }
-
-
-                /*
-                 * Evita resposta duplicada
-                 */
-
-                const respostaExistente =
-                    await tx.res_resposta.findFirst({
-
-                        where: {
-
-                            ten_id:
-                                tentativa.ten_id,
-
-                            que_id:
-                                resposta.que_id,
-
-                        },
-
-                    });
-
-
-                if (!respostaExistente) {
-
-                    await tx.res_resposta.create({
-
-                        data: {
-
-                            ten_id:
-                                tentativa.ten_id,
-
-                            que_id:
-                                resposta.que_id,
-
-                            alt_id:
-                                resposta.alt_id,
-
-                        },
-
-                    });
-
-                }
-
+            for (const item of tentativa.tenQuestaos) {
+                const resposta = respostasSalvas.find(r => r.que_id === item.que_id);
+                const correta = item.questao.alternativa.find(a => a.alt_correta);
+                if (resposta && correta?.alt_id === resposta.alt_id) acertos++;
             }
 
 
@@ -1538,6 +1526,10 @@ export class AvaliacaoService {
 
         if (tentativa.usu_id !== userId) {
             throw new ForbiddenException('Tentativa de outro usuário');
+        }
+
+        if (!tentativa.ten_concluida) {
+            throw new ForbiddenException('O resultado só pode ser consultado após finalizar a prova');
         }
 
 

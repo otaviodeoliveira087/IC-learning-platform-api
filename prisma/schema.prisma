@@ -136,6 +136,8 @@ model ten_tentativa {
   ten_concluida      Boolean  @default(false)
   ten_dataInicio     DateTime @default(now())
   ten_dataFim        DateTime
+  ten_questao_atual   Int      @default(0)
+  ten_prazo_questao  DateTime?
   ava_id             Int
   usu_id             Int
 

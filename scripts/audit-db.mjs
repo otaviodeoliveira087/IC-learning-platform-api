@@ -76,6 +76,10 @@ if (!connectionString || connectionString.includes('[YOUR-PASSWORD]')) {
     const duplicateEnrollments = await duplicateGroups('mac_matricula', '"usu_id", "cur_id"');
     const duplicateModuleAssessments = columns.ava_avaliacao.includes('mod_id')
       ? await duplicateGroups('ava_avaliacao', '"mod_id"') : null;
+    const openAttempts = columns.ten_tentativa.includes('ten_concluida')
+      ? Number((await client.query(
+        'SELECT COUNT(*)::text AS total FROM "ten_tentativa" WHERE "ten_concluida" = false'
+      )).rows[0].total) : null;
 
     const applied = present._prisma_migrations
       ? (await client.query(
@@ -112,6 +116,7 @@ if (!connectionString || connectionString.includes('[YOUR-PASSWORD]')) {
         materials: missing(materialTypes, 'tim_id', 'tim_nome', expectedMaterials),
       },
       activeAdmins,
+      openAttempts,
       duplicateGroups: {
         emails: duplicateEmails,
         enrollments: duplicateEnrollments,

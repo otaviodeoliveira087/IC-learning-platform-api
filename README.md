@@ -29,6 +29,8 @@ Antes de aplicar migrações, confirme o projeto Supabase de destino, o estado d
 
 Com `DIRECT_URL` configurada para o banco confirmado, execute `node scripts/audit-db.mjs` antes de migrar. O script abre uma transação somente para leitura e mostra tabelas, contagens, perfis, tipos de material, duplicatas e migrações pendentes, sem imprimir a URL ou a senha. Guarde o relatório fora do Git se o nome do banco ou a estrutura forem sensíveis. Ele não faz backup nem altera o banco.
 
+A migração `20261125010000_server_assessment_timer` interrompe a execução se houver tentativas de prova abertas. Confira esse total no relatório, combine como concluir ou preservar cada tentativa com o responsável pelo banco e obtenha backup antes de aplicar a migração. Ela acrescenta o prazo e a posição atual da prova e impede duas tentativas abertas do mesmo usuário na mesma avaliação.
+
 Somente depois dessa conferência e da validação em uma base descartável, aplique as pendências no banco escolhido:
 
 ```powershell
@@ -44,6 +46,7 @@ O cadastro público cria alunos (tipo 3) e professores pendentes (tipo 2). Não 
 npm run build
 npx tsc -p tsconfig.build.json --noEmit
 node test/security-check.mjs
+node test/assessment-timer-check.mjs
 ```
 
-O script de segurança verifica regras pontuais sem banco. Ele não substitui testes de integração com PostgreSQL e S3. Prepare uma branch, revise o diff e envie ao GitHub. O professor publica a revisão aprovada no Cloud Run e informa a URL e a revisão implantada. Verifique `GET /curso/all` como JSON e percorra os fluxos de cadastro, aprovação, curso, matrícula, material e avaliação antes de considerar a entrega concluída.
+Os scripts verificam regras pontuais sem banco. Eles não substituem testes de integração com PostgreSQL e S3. Prepare uma branch, revise o diff e envie ao GitHub. O professor publica a revisão aprovada no Cloud Run e informa a URL e a revisão implantada. Verifique `GET /curso/all` como JSON e percorra os fluxos de cadastro, aprovação, curso, matrícula, material e avaliação antes de considerar a entrega concluída.

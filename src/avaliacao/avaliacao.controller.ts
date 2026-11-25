@@ -71,6 +71,22 @@ export class AvaliacaoController {
 
     }
 
+    @Post('tentativa/:id/abrir')
+    @UseGuards(JwtAuthGuard)
+    abrirTentativa(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+        return this.service.abrirTentativa(id, req.user.usu_id);
+    }
+
+    @Post('tentativa/:id/responder')
+    @UseGuards(JwtAuthGuard)
+    responderQuestao(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() body: { que_id: number; alt_id: number },
+        @Req() req: any,
+    ) {
+        return this.service.responderQuestao(id, req.user.usu_id, body?.que_id, body?.alt_id);
+    }
+
     @Get('tentativa/:id/qtd-tentativas')
     @UseGuards(JwtAuthGuard)
     async qtdTentativas(
@@ -116,19 +132,9 @@ export class AvaliacaoController {
     @UseGuards(JwtAuthGuard)
     finalizar(
         @Param('id', ParseIntPipe) id: number,
-
-        @Body()
-        body: {
-            respostas: {
-                que_id: number;
-                alt_id: number;
-            }[];
-        },
-
         @Req() req: any,
     ) {
-
-        return this.service.finalizarTentativa(id, body.respostas, req.user.usu_id);
+        return this.service.finalizarTentativa(id, req.user.usu_id);
 
     }
 

@@ -71,12 +71,15 @@ await assert.rejects(duplicateRegistration.createUser(registration), { status: 4
 const attempt = {
   usu_id: 7,
   ten_concluida: false,
+  ten_questao_atual: 0,
+  ten_prazo_questao: null,
   tenQuestaos: [{
     que_id: 1,
     questao: { alternativa: [{ alt_id: 10, alt_correta: true }] },
   }],
 };
 const tx = {
+  $queryRaw: async () => [],
   ten_tentativa: { findUnique: async () => attempt },
   res_resposta: {
     findFirst: async () => null,
@@ -99,16 +102,19 @@ await assert.rejects(assessment.createAvaliacao({
 }, 7, 2), { status: 400 });
 await assert.rejects(assessment.buscarTentativa(1, 9), { status: 403 });
 await assert.rejects(assessment.buscarResultadoTentativa(1, 9), { status: 403 });
-await assert.rejects(assessment.finalizarTentativa(1, [], 9), { status: 403 });
-await assert.rejects(assessment.finalizarTentativa(1, [
-  { que_id: 1, alt_id: 10 },
-  { que_id: 1, alt_id: 10 },
-], 7), { status: 400 });
-await assert.rejects(assessment.finalizarTentativa(1, [
-  { que_id: 1, alt_id: 11 },
-], 7), { status: 400 });
+await assert.rejects(assessment.buscarResultadoTentativa(1, 7), { status: 403 });
+await assert.rejects(assessment.abrirTentativa(1, 9), { status: 403 });
+await assert.rejects(assessment.responderQuestao(1, 9, 1, 10), { status: 403 });
+await assert.rejects(assessment.finalizarTentativa(1, 9), { status: 403 });
+await assert.rejects(assessment.finalizarTentativa(1, 7), { status: 400 });
 
-tx.ava_avaliacao = assessmentPrisma.ava_avaliacao;
+tx.ava_avaliacao = {
+  findUnique: async () => ({
+    modulo: { cur_curso: { cur_id: 1 } },
+    questoes: [{ que_id: 1 }],
+    ava_tempo_limite: 1,
+  }),
+};
 tx.mac_matricula = { findFirst: async () => null };
 await assert.rejects(assessment.iniciarProva(1, 7), { status: 403 });
 
@@ -117,6 +123,7 @@ let unfinishedAttempt = null;
 let approvedReview = null;
 let createdAttempts = 0;
 const startTx = {
+  $queryRaw: async () => [],
   ava_avaliacao: { findUnique: async () => ({
     ava_titulo: 'Prova', ava_tempo_limite: 2,
     modulo: { mod_id: 1, mod_titulo: 'Módulo', cur_curso: { cur_id: 1 } },
