@@ -10,6 +10,7 @@ import { JwtStrategy } from '../dist/src/auth/strategies/jwt.strategy.js';
 import { ValidationPipe } from '@nestjs/common';
 import { CreateUserDto } from '../dist/src/usuario/dto/create-user.dto.js';
 import { CreateUserProfessorDto } from '../dist/src/usuario/dto/create-user-professor.dto.js';
+import { CreateMaterialDto } from '../dist/src/material/dto/create-material.dto.js';
 import { UsuarioService } from '../dist/src/usuario/usuario.service.js';
 
 const prisma = {
@@ -56,6 +57,20 @@ await assert.rejects(registrationPipe.transform({ ...registration, tiu_id: 1 },
   { type: 'body', metatype: CreateUserDto }), { status: 400 });
 await assert.rejects(registrationPipe.transform(registration,
   { type: 'body', metatype: CreateUserProfessorDto }), { status: 400 });
+const materialFormBody = {
+  mat_titulo: 'Aula de teste', mat_ordem: '1', mod_id: '2', tim_id: '3',
+};
+const validatedMaterial = await registrationPipe.transform(materialFormBody,
+  { type: 'body', metatype: CreateMaterialDto });
+assert.equal(validatedMaterial.mat_ordem, 1);
+assert.equal(validatedMaterial.mod_id, 2);
+assert.equal(validatedMaterial.tim_id, 3);
+await assert.rejects(registrationPipe.transform({ ...materialFormBody, mat_url: 'https://example.test' },
+  { type: 'body', metatype: CreateMaterialDto }), { status: 400 });
+await assert.rejects(registrationPipe.transform({ ...materialFormBody, mat_ordem: 'abc' },
+  { type: 'body', metatype: CreateMaterialDto }), { status: 400 });
+await assert.rejects(registrationPipe.transform({ ...materialFormBody, mod_id: '0' },
+  { type: 'body', metatype: CreateMaterialDto }), { status: 400 });
 const duplicateRegistration = new UsuarioService({
   usu_usuario: {
     findUnique: async () => null,
