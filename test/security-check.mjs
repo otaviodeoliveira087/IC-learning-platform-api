@@ -201,6 +201,24 @@ const material = new MaterialService(materialPrisma);
 await assert.rejects(material.recalcularProgressoDoUsuario(1, 9), { status: 403 });
 await assert.rejects(material.concluirMaterial(1, 1, 9), { status: 403 });
 
+let progressErrorCode = 'P2002';
+const concurrentProgress = new MaterialService({
+  mac_matricula: { findUnique: async () => ({ usu_id: 7, cur_id: 1 }) },
+  mat_material: { findUnique: async () => ({ mod_modulo: { cur_id: 1 } }) },
+  pro_progresso: {
+    findUnique: async () => null,
+    create: async () => {
+      throw new Prisma.PrismaClientKnownRequestError('Falha simulada', {
+        code: progressErrorCode, clientVersion: '7.8.0',
+      });
+    },
+  },
+});
+concurrentProgress.recalcularProgresso = async () => ({ progresso: 100 });
+assert.deepEqual(await concurrentProgress.concluirMaterial(1, 1, 7), { progresso: 100 });
+progressErrorCode = 'P2003';
+await assert.rejects(concurrentProgress.concluirMaterial(1, 1, 7), { code: 'P2003' });
+
 const course = {
   cur_id: 1,
   professor_id: 7,

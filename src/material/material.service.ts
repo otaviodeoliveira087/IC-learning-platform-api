@@ -5,6 +5,7 @@ import { CreateMaterialDto } from './dto/create-material.dto.js';
 import { s3 } from '../config/aws.js';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { v4 as uuidv4 } from 'uuid';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class MaterialService {
@@ -132,19 +133,16 @@ export class MaterialService {
          */
 
         if (!existe) {
-
-            await this.prismaService.pro_progresso.create({
-
-                data: {
-
-                    mac_id,
-
-                    mat_id,
-
-                },
-
-            });
-
+            try {
+                await this.prismaService.pro_progresso.create({
+                    data: { mac_id, mat_id },
+                });
+            } catch (error) {
+                if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) {
+                    throw error;
+                }
+                // Outra chamada pode ter registrado a mesma conclusão primeiro.
+            }
         }
 
 
