@@ -11,6 +11,7 @@ import { ValidationPipe } from '@nestjs/common';
 import { CreateUserDto } from '../dist/src/usuario/dto/create-user.dto.js';
 import { CreateUserProfessorDto } from '../dist/src/usuario/dto/create-user-professor.dto.js';
 import { CreateMaterialDto } from '../dist/src/material/dto/create-material.dto.js';
+import { createCursoDto } from '../dist/src/curso/dto/create-curso.dto.js';
 import { UsuarioService } from '../dist/src/usuario/usuario.service.js';
 
 const prisma = {
@@ -71,6 +72,14 @@ await assert.rejects(registrationPipe.transform({ ...materialFormBody, mat_ordem
   { type: 'body', metatype: CreateMaterialDto }), { status: 400 });
 await assert.rejects(registrationPipe.transform({ ...materialFormBody, mod_id: '0' },
   { type: 'body', metatype: CreateMaterialDto }), { status: 400 });
+const courseFormBody = {
+  cur_titulo: 'Curso de teste', cur_descricao: 'Descrição de teste',
+  cur_publico: 'Estudantes', cur_n_modulos: '2', cur_forma_avaliacao: 'Quiz',
+};
+await assert.doesNotReject(registrationPipe.transform(courseFormBody,
+  { type: 'body', metatype: createCursoDto }));
+await assert.rejects(registrationPipe.transform({ ...courseFormBody, cur_conteudo_modulos: 'url indevida' },
+  { type: 'body', metatype: createCursoDto }), { status: 400 });
 const duplicateRegistration = new UsuarioService({
   usu_usuario: {
     findUnique: async () => null,
