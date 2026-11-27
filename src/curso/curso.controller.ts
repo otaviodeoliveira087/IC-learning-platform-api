@@ -166,11 +166,11 @@ export class CursoController {
     @Get(":id")
     @UseGuards(JwtAuthGuard)
     findById(
-        @Param("id") id: string,
+        @Param("id", ParseIntPipe) id: number,
         @CurrentUser() user: any,
     ) {
         return this.cursoService.findCursoById(
-            Number(id),
+            id,
             user.usu_id,
             user.id_tipo_usuario,
         );
