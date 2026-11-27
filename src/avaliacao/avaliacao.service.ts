@@ -2050,11 +2050,12 @@ export class AvaliacaoService {
         }
 
 
-        return this.prisma.rev_revisao_avaliacao.update({
+        const atualizacao = await this.prisma.rev_revisao_avaliacao.updateMany({
 
             where: {
 
                 rev_id: revisaoId,
+                rev_status: "PENDENTE",
 
             },
 
@@ -2067,6 +2068,12 @@ export class AvaliacaoService {
             },
 
         });
+
+        if (atualizacao.count !== 1) {
+            throw new BadRequestException("Esta solicitação já foi analisada.");
+        }
+
+        return this.prisma.rev_revisao_avaliacao.findUnique({ where: { rev_id: revisaoId } });
 
     }
 
@@ -2136,11 +2143,12 @@ export class AvaliacaoService {
         }
 
 
-        return this.prisma.rev_revisao_avaliacao.update({
+        const atualizacao = await this.prisma.rev_revisao_avaliacao.updateMany({
 
             where: {
 
                 rev_id: revisaoId,
+                rev_status: "PENDENTE",
 
             },
 
@@ -2153,6 +2161,12 @@ export class AvaliacaoService {
             },
 
         });
+
+        if (atualizacao.count !== 1) {
+            throw new BadRequestException("Esta solicitação já foi analisada.");
+        }
+
+        return this.prisma.rev_revisao_avaliacao.findUnique({ where: { rev_id: revisaoId } });
 
     }
 

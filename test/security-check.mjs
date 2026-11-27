@@ -203,6 +203,32 @@ assert.equal((await reviews.solicitarRevisao(55, 7)).rev_id, 1);
 completedAttempts = 4;
 await assert.rejects(reviews.solicitarRevisao(55, 7), { status: 400 });
 
+let reviewStatus = 'PENDENTE';
+let reviewUpdates = 0;
+const reviewDecisions = new AvaliacaoService({
+  rev_revisao_avaliacao: {
+    findUnique: async () => ({
+      rev_id: 1, rev_status: reviewStatus,
+      ava_avaliacao: { modulo: { cur_curso: { professor_id: 7 } } },
+    }),
+    updateMany: async ({ where, data }) => {
+      assert.equal(where.rev_status, 'PENDENTE');
+      if (reviewStatus !== where.rev_status) return { count: 0 };
+      reviewStatus = data.rev_status;
+      reviewUpdates += 1;
+      return { count: 1 };
+    },
+  },
+});
+await assert.rejects(reviewDecisions.aprovarSolicitacaoRevisao(1, 9), { status: 400 });
+const decisionResults = await Promise.allSettled([
+  reviewDecisions.aprovarSolicitacaoRevisao(1, 7),
+  reviewDecisions.rejeitarSolicitacaoRevisao(1, 7),
+]);
+assert.equal(decisionResults.filter(result => result.status === 'fulfilled').length, 1);
+assert.equal(decisionResults.filter(result => result.status === 'rejected' && result.reason.status === 400).length, 1);
+assert.equal(reviewUpdates, 1);
+
 let assessmentQuery;
 assessmentPrisma.ava_avaliacao.findUnique = async (query) => {
   assessmentQuery = query;
