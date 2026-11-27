@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { createCursoDto } from './dto/create-curso.dto.js';
@@ -230,25 +230,27 @@ export class CursoService {
     }
 
     async aprovarCurso(id: number) {
-        return this.prismaService.cur_curso.update({
-            where: {
-                cur_id: id,
-            },
-            data: {
-                cur_status: 'ATIVO',
-            },
-        });
+        return this.decidirCurso(id, 'ATIVO');
     }
 
     async rejeitarCurso(id: number) {
-        return this.prismaService.cur_curso.update({
-            where: {
-                cur_id: id,
-            },
-            data: {
-                cur_status: 'REJEITADO',
-            },
+        return this.decidirCurso(id, 'REJEITADO');
+    }
+
+    private async decidirCurso(id: number, status: 'ATIVO' | 'REJEITADO') {
+        const result = await this.prismaService.cur_curso.updateMany({
+            where: { cur_id: id, cur_status: 'PENDENTE' },
+            data: { cur_status: status },
         });
+        if (result.count === 0) {
+            const curso = await this.prismaService.cur_curso.findUnique({
+                where: { cur_id: id },
+                select: { cur_id: true },
+            });
+            if (!curso) throw new NotFoundException('Curso não encontrado');
+            throw new BadRequestException('Curso já foi analisado');
+        }
+        return this.prismaService.cur_curso.findUnique({ where: { cur_id: id } });
     }
 
     findCursoByTitulo(titulo: string) {

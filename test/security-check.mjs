@@ -335,6 +335,28 @@ assert.equal(publicCourseQuery.select.cur_conteudo_modulos, undefined);
 await courses.findCursoByTitulo('teste');
 assert.equal(publicCourseQuery.select.cur_conteudo_modulos, undefined);
 
+let decisionStatus = 'PENDENTE';
+const courseDecisions = new CursoService({
+  cur_curso: {
+    updateMany: async ({ where, data }) => {
+      assert.equal(where.cur_status, 'PENDENTE');
+      if (where.cur_id !== 1 || decisionStatus !== 'PENDENTE') return { count: 0 };
+      decisionStatus = data.cur_status;
+      return { count: 1 };
+    },
+    findUnique: async ({ where }) => where.cur_id === 1
+      ? { cur_id: 1, cur_status: decisionStatus } : null,
+  },
+});
+const courseDecisionResults = await Promise.allSettled([
+  courseDecisions.aprovarCurso(1), courseDecisions.rejeitarCurso(1),
+]);
+assert.equal(courseDecisionResults.filter(result => result.status === 'fulfilled').length, 1);
+assert.equal(courseDecisionResults.filter(result => result.status === 'rejected').length, 1);
+assert.equal(decisionStatus, 'ATIVO');
+await assert.rejects(courseDecisions.rejeitarCurso(1), { status: 400 });
+await assert.rejects(courseDecisions.aprovarCurso(2), { status: 404 });
+
 const enrollments = new MatriculaService({
   cur_curso: { findUnique: async () => ({ cur_status: course.cur_status }) },
   mac_matricula: {
