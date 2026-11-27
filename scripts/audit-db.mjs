@@ -91,6 +91,43 @@ if (!connectionString || connectionString.includes('[YOUR-PASSWORD]')) {
          ) duplicates`
       )).rows[0].total) : null;
 
+    const legacyProgress = present.pro_progresso && present.mat_material
+      && present.mod_modulo && present.mac_matricula
+      && columns.pro_progresso.includes('usu_id')
+      && !columns.pro_progresso.includes('mac_id')
+      ? (await client.query(`
+        SELECT COUNT(*)::text AS total,
+          COUNT(*) FILTER (WHERE enrollment_count = 0)::text AS "withoutEnrollment",
+          COUNT(*) FILTER (WHERE enrollment_count > 1)::text AS "ambiguousEnrollment"
+        FROM (
+          SELECT p."pro_id", COUNT(e."mac_id") AS enrollment_count
+          FROM "pro_progresso" p
+          LEFT JOIN "mat_material" material ON material."mat_id" = p."mat_id"
+          LEFT JOIN "mod_modulo" m ON m."mod_id" = material."mod_id"
+          LEFT JOIN "mac_matricula" e
+            ON e."usu_id" = p."usu_id" AND e."cur_id" = m."cur_id"
+          GROUP BY p."pro_id"
+        ) mapping
+      `)).rows[0] : null;
+    const legacyAssessments = present.ava_avaliacao && present.mod_modulo
+      && columns.ava_avaliacao.includes('cur_id')
+      && !columns.ava_avaliacao.includes('mod_id')
+      ? (await client.query(`
+        SELECT COUNT(*)::text AS total,
+          COUNT(*) FILTER (WHERE module_count = 0)::text AS "withoutModule",
+          COUNT(*) FILTER (WHERE module_count > 1)::text AS "ambiguousModule"
+        FROM (
+          SELECT a."ava_id", COUNT(m."mod_id") AS module_count
+          FROM "ava_avaliacao" a
+          LEFT JOIN "mod_modulo" m ON m."cur_id" = a."cur_id"
+          GROUP BY a."ava_id"
+        ) mapping
+      `)).rows[0] : null;
+    const duplicateLegacyProgress = legacyProgress
+      ? await duplicateGroups('pro_progresso', '"usu_id", "mat_id"') : null;
+    const duplicateLegacyAssessments = legacyAssessments
+      ? await duplicateGroups('ava_avaliacao', '"cur_id"') : null;
+
     const applied = present._prisma_migrations
       ? (await client.query(
         `SELECT migration_name, finished_at, rolled_back_at
@@ -132,6 +169,18 @@ if (!connectionString || connectionString.includes('[YOUR-PASSWORD]')) {
         enrollments: duplicateEnrollments,
         assessmentsPerModule: duplicateModuleAssessments,
         activeReviewsPerAttempt: duplicateActiveReviews,
+      },
+      legacyDataMapping: {
+        progress: legacyProgress ? {
+          ...Object.fromEntries(Object.entries(legacyProgress)
+            .map(([key, value]) => [key, Number(value)])),
+          duplicateUserMaterialPairs: duplicateLegacyProgress,
+        } : null,
+        assessments: legacyAssessments ? {
+          ...Object.fromEntries(Object.entries(legacyAssessments)
+            .map(([key, value]) => [key, Number(value)])),
+          coursesWithMultipleAssessments: duplicateLegacyAssessments,
+        } : null,
       },
       migrations: {
         applied: [...finished].sort(),
