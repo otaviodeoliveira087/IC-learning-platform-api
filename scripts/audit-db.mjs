@@ -25,6 +25,7 @@ if (!connectionString || connectionString.includes('[YOUR-PASSWORD]')) {
       '_prisma_migrations', 'tiu_tipo_usuario', 'tim_tipo_matarial',
       'usu_usuario', 'cur_curso', 'mod_modulo', 'mat_material',
       'mac_matricula', 'pro_progresso', 'ava_avaliacao', 'ten_tentativa',
+      'rev_revisao_avaliacao',
     ];
     const present = {};
     for (const table of tables) {
@@ -80,6 +81,15 @@ if (!connectionString || connectionString.includes('[YOUR-PASSWORD]')) {
       ? Number((await client.query(
         'SELECT COUNT(*)::text AS total FROM "ten_tentativa" WHERE "ten_concluida" = false'
       )).rows[0].total) : null;
+    const duplicateActiveReviews = columns.rev_revisao_avaliacao.includes('rev_status')
+      && columns.rev_revisao_avaliacao.includes('ten_id')
+      ? Number((await client.query(
+        `SELECT COUNT(*)::text AS total FROM (
+           SELECT 1 FROM "rev_revisao_avaliacao"
+           WHERE "rev_status" IN ('PENDENTE', 'APROVADA')
+           GROUP BY "ten_id" HAVING COUNT(*) > 1
+         ) duplicates`
+      )).rows[0].total) : null;
 
     const applied = present._prisma_migrations
       ? (await client.query(
@@ -121,6 +131,7 @@ if (!connectionString || connectionString.includes('[YOUR-PASSWORD]')) {
         emails: duplicateEmails,
         enrollments: duplicateEnrollments,
         assessmentsPerModule: duplicateModuleAssessments,
+        activeReviewsPerAttempt: duplicateActiveReviews,
       },
       migrations: {
         applied: [...finished].sort(),

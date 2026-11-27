@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertCourseEditor } from '../auth/course-access.js';
 import { CreateAvaliacaoDto, FinalizarProvaDto } from './dto/create-avaliacao.dto.js';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class AvaliacaoService {
@@ -1856,7 +1857,8 @@ export class AvaliacaoService {
         /*
          * Cria solicitação
          */
-        return this.prisma.rev_revisao_avaliacao.create({
+        try {
+            return await this.prisma.rev_revisao_avaliacao.create({
 
             data: {
 
@@ -1877,7 +1879,13 @@ export class AvaliacaoService {
 
             },
 
-        });
+            });
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+                throw new BadRequestException('Já existe uma solicitação pendente ou aprovada para esta tentativa.');
+            }
+            throw error;
+        }
 
     }
 

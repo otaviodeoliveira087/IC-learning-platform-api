@@ -200,6 +200,12 @@ completedAttempts = 2;
 await assert.rejects(reviews.solicitarRevisao(55, 7), { status: 400 });
 completedAttempts = 3;
 assert.equal((await reviews.solicitarRevisao(55, 7)).rev_id, 1);
+reviewPrisma.rev_revisao_avaliacao.create = async () => {
+  throw new Prisma.PrismaClientKnownRequestError('Solicitação duplicada', {
+    code: 'P2002', clientVersion: '7.8.0',
+  });
+};
+await assert.rejects(reviews.solicitarRevisao(55, 7), { status: 400 });
 completedAttempts = 4;
 await assert.rejects(reviews.solicitarRevisao(55, 7), { status: 400 });
 
