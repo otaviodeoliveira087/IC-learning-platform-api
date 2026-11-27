@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateUserProfessorDto } from './dto/create-user-professor.dto.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
@@ -178,26 +178,29 @@ export class UsuarioService {
     }
 
     async aprovarUsuario(id: number) {
-        return this.prismaService.usu_usuario.update({
-            select: userSafeSelect,
-            where: {
-                usu_id: id,
-            },
-            data: {
-                usu_status: 'ATIVO',
-            },
-        });
+        return this.decidirUsuario(id, 'ATIVO');
     }
 
     async rejeitarUsuario(id: number) {
-        return this.prismaService.usu_usuario.update({
+        return this.decidirUsuario(id, 'REJEITADO');
+    }
+
+    private async decidirUsuario(id: number, status: 'ATIVO' | 'REJEITADO') {
+        const result = await this.prismaService.usu_usuario.updateMany({
+            where: { usu_id: id, usu_status: 'PENDENTE' },
+            data: { usu_status: status },
+        });
+        if (result.count === 0) {
+            const usuario = await this.prismaService.usu_usuario.findUnique({
+                where: { usu_id: id },
+                select: { usu_id: true },
+            });
+            if (!usuario) throw new NotFoundException('Usuário não encontrado');
+            throw new BadRequestException('Usuário já foi analisado');
+        }
+        return this.prismaService.usu_usuario.findUnique({
+            where: { usu_id: id },
             select: userSafeSelect,
-            where: {
-                usu_id: id,
-            },
-            data: {
-                usu_status: 'REJEITADO',
-            },
         });
     }
 

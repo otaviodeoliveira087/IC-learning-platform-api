@@ -92,6 +92,30 @@ const duplicateRegistration = new UsuarioService({
 });
 await assert.rejects(duplicateRegistration.createUser(registration), { status: 409 });
 
+let decisionUserStatus = 'PENDENTE';
+const userDecisions = new UsuarioService({
+  usu_usuario: {
+    updateMany: async ({ where, data }) => {
+      assert.equal(where.usu_status, 'PENDENTE');
+      if (where.usu_id !== 1 || decisionUserStatus !== 'PENDENTE') return { count: 0 };
+      decisionUserStatus = data.usu_status;
+      return { count: 1 };
+    },
+    findUnique: async ({ where, select }) => {
+      assert.equal(select.usu_senha, undefined);
+      return where.usu_id === 1 ? { usu_id: 1, usu_status: decisionUserStatus } : null;
+    },
+  },
+});
+const userDecisionResults = await Promise.allSettled([
+  userDecisions.aprovarUsuario(1), userDecisions.rejeitarUsuario(1),
+]);
+assert.equal(userDecisionResults.filter(result => result.status === 'fulfilled').length, 1);
+assert.equal(userDecisionResults.filter(result => result.status === 'rejected').length, 1);
+assert.equal(decisionUserStatus, 'ATIVO');
+await assert.rejects(userDecisions.rejeitarUsuario(1), { status: 400 });
+await assert.rejects(userDecisions.aprovarUsuario(2), { status: 404 });
+
 const attempt = {
   usu_id: 7,
   ten_concluida: false,
