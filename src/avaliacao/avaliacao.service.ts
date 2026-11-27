@@ -33,7 +33,8 @@ export class AvaliacaoService {
         if (!module) throw new NotFoundException('Módulo não encontrado');
         await assertCourseEditor(this.prisma, module.cur_id, userId, roleId);
 
-        return this.prisma.$transaction(
+        try {
+            return await this.prisma.$transaction(
             async (tx) => {
 
                 const existe =
@@ -111,7 +112,13 @@ export class AvaliacaoService {
             {
                 timeout: 20000
             }
-        );
+            );
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+                throw new BadRequestException('Este módulo já possui uma avaliação.');
+            }
+            throw error;
+        }
     }
 
 

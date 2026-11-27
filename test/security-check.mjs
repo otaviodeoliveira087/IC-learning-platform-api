@@ -124,6 +124,30 @@ await assert.rejects(assessment.createAvaliacao({
     { texto: 'A', correta: true }, { texto: 'B', correta: true },
   ] }],
 }, 7, 2), { status: 400 });
+let assessmentErrorCode = 'P2002';
+const duplicateAssessment = new AvaliacaoService({
+  mod_modulo: { findUnique: async () => ({ cur_id: 1 }) },
+  cur_curso: { findUnique: async () => ({ professor_id: 7 }) },
+  $transaction: async callback => callback({
+    ava_avaliacao: {
+      findUnique: async () => null,
+      create: async () => {
+        throw new Prisma.PrismaClientKnownRequestError('Falha simulada', {
+          code: assessmentErrorCode, clientVersion: '7.8.0',
+        });
+      },
+    },
+  }),
+});
+const validAssessment = {
+  mod_id: 1, ava_titulo: 'Prova', ava_tipo: 'QUIZ', ava_tempo_limite: 2,
+  proctoring: false, questoes: [{ texto: 'Questão', alternativas: [
+    { texto: 'A', correta: true }, { texto: 'B', correta: false },
+  ] }],
+};
+await assert.rejects(duplicateAssessment.createAvaliacao(validAssessment, 7, 2), { status: 400 });
+assessmentErrorCode = 'P2024';
+await assert.rejects(duplicateAssessment.createAvaliacao(validAssessment, 7, 2), { code: 'P2024' });
 await assert.rejects(assessment.buscarTentativa(1, 9), { status: 403 });
 await assert.rejects(assessment.buscarResultadoTentativa(1, 9), { status: 403 });
 await assert.rejects(assessment.buscarResultadoTentativa(1, 7), { status: 403 });
