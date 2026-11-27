@@ -22,13 +22,17 @@ export class AreaCandidatoService {
                         usu_email: true,
 
                         macMatriculas: {
-                            include: {
+                            select: {
+                                mac_progresso: true,
                                 cur_curso: {
-                                    include: {
+                                    select: {
+                                        cur_id: true,
+                                        cur_titulo: true,
+                                        cur_descricao: true,
+                                        cur_capa_url: true,
                                         modulos: {
-                                            include: {
-                                                materais: true,
-                                            },
+                                            select: { mod_titulo: true },
+                                            orderBy: { mod_id: 'asc' },
                                         },
                                     },
                                 },
