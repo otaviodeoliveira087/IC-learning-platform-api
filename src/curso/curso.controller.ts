@@ -53,7 +53,7 @@ export class CursoController {
         files: {
             file?: Express.Multer.File[];
             conteudoModulo?: Express.Multer.File[];
-        },
+        } | undefined,
 
         @Body()
         data: createCursoDto,
@@ -61,11 +61,14 @@ export class CursoController {
         @CurrentUser()
         user: any,
     ) {
-        if (!files.file?.length) {
+        const capa = files?.file?.[0];
+        const conteudoModulo = files?.conteudoModulo?.[0];
+
+        if (!capa) {
             throw new BadRequestException("A capa é obrigatória");
         }
 
-        if (!files.conteudoModulo?.length) {
+        if (!conteudoModulo) {
             throw new BadRequestException("O conteúdo do módulo é obrigatório");
         }
 
@@ -73,9 +76,9 @@ export class CursoController {
 
             data,
 
-            files.file?.[0],
+            capa,
 
-            files.conteudoModulo[0],
+            conteudoModulo,
 
             user.usu_id,
 
