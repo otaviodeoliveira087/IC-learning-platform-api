@@ -24,3 +24,4 @@ jobs:
       - run: node test/security-check.mjs
       - run: node test/assessment-timer-check.mjs
       - run: node test/progress-concurrency-check.mjs
+      - run: node test/http-contract-check.mjs

@@ -48,6 +48,9 @@ npx tsc -p tsconfig.build.json --noEmit
 node test/security-check.mjs
 node test/assessment-timer-check.mjs
 node test/progress-concurrency-check.mjs
+node test/http-contract-check.mjs
 ```
 
-Os scripts verificam regras pontuais sem banco. O teste de progresso simula a fila de uma trava por matrícula e intercala conclusões de material, recálculo e finalização de prova. Ele não comprova a execução da trava SQL. Repita a concorrência com PostgreSQL antes de publicar e valide os uploads com S3. Prepare uma branch, revise o diff e envie ao GitHub. O professor publica a revisão aprovada no Cloud Run e informa a URL e a revisão implantada. Verifique `GET /curso/all` como JSON e percorra os fluxos de cadastro, aprovação, curso, matrícula, material e avaliação antes de considerar a entrega concluída.
+Os scripts verificam regras pontuais sem banco. O teste de progresso simula a fila de uma trava por matrícula e intercala conclusões de material, recálculo e finalização de prova. Ele não comprova a execução da trava SQL. O teste HTTP inicia o AppModule real em uma porta local temporária, conserva JWT, guards, rotas e validação, substitui apenas o Prisma por consultas previstas e bloqueia envios ao S3. Ele verifica acesso sem token, permissões vindas do banco, usuário inativo, token vencido, IDs inválidos, cadastro com campo indevido, proposta sem arquivos e multipart sem conteúdo; não testa login por senha, persistência, migrações ou upload real.
+
+Repita a concorrência com PostgreSQL antes de publicar e valide os uploads com S3. Prepare uma branch, revise o diff e envie ao GitHub. O professor publica a revisão aprovada no Cloud Run e informa a URL e a revisão implantada. Verifique `GET /curso/all` como JSON e percorra os fluxos de cadastro, aprovação, curso, matrícula, material e avaliação antes de considerar a entrega concluída.
