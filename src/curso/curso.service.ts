@@ -3,9 +3,9 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../prisma/prisma.service.js';
 import { createCursoDto } from './dto/create-curso.dto.js';
 import { s3 } from '../config/aws.js';
+import { s3ObjectKey } from '../config/s3-object-key.js';
 
 import { PutObjectCommand } from '@aws-sdk/client-s3';
-import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class CursoService {
@@ -29,8 +29,7 @@ export class CursoService {
         }
 
         // Upload da capa do curso
-        const capaName =
-            `cursos/capas/${uuidv4()}-${capa.originalname}`;
+        const capaName = s3ObjectKey('cursos/capas', capa.originalname);
 
         await s3.send(
             new PutObjectCommand({
@@ -48,8 +47,7 @@ export class CursoService {
         let moduloUrl = '';
 
         if (conteudoModulo) {
-            const moduloName =
-                `cursos/modulos/${uuidv4()}-${conteudoModulo.originalname}`;
+            const moduloName = s3ObjectKey('cursos/modulos', conteudoModulo.originalname);
 
             await s3.send(
                 new PutObjectCommand({

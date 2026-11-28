@@ -5,10 +5,9 @@ import { CreateUserDto } from './dto/create-user.dto.js';
 import * as bcrypt from 'bcrypt';
 import { s3 }
     from '../config/aws.js';
+import { s3ObjectKey } from '../config/s3-object-key.js';
 import { PutObjectCommand }
     from '@aws-sdk/client-s3';
-import { v4 as uuidv4 }
-    from 'uuid';
 import { userSafeSelect } from './user-safe-select.js';
 import { Prisma } from '@prisma/client';
 
@@ -94,8 +93,7 @@ export class UsuarioService {
         }
 
         // Define o caminho do arquivo no S3
-        const fileName =
-            `curriculos/${uuidv4()}-${file.originalname}`;
+        const fileName = s3ObjectKey('curriculos', file.originalname);
 
         // Envia o currículo para o Amazon S3
         await s3.send(

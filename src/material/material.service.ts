@@ -3,8 +3,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { assertCourseEditor } from '../auth/course-access.js';
 import { CreateMaterialDto } from './dto/create-material.dto.js';
 import { s3 } from '../config/aws.js';
+import { s3ObjectKey } from '../config/s3-object-key.js';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
-import { v4 as uuidv4 } from 'uuid';
 import { Prisma } from '@prisma/client';
 
 @Injectable()
@@ -29,8 +29,7 @@ export class MaterialService {
         if (!module) throw new NotFoundException('Módulo não encontrado');
         await assertCourseEditor(this.prismaService, module.cur_id, userId, roleId);
 
-        const fileName =
-            `cursos/materiais/${uuidv4()}-${file.originalname}`;
+        const fileName = s3ObjectKey('cursos/materiais', file.originalname);
 
         await s3.send(
             new PutObjectCommand({
