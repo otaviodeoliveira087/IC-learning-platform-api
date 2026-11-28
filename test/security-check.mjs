@@ -297,6 +297,7 @@ await assert.doesNotReject(assessment.findAvaliacaoById(1, 9, 1));
 assert.equal(assessmentQuery.include.questoes.include.alternativa.select.alt_correta, undefined);
 
 const materialPrisma = {
+  $transaction: async callback => callback(materialPrisma),
   mac_matricula: {
     findUnique: async () => ({ usu_id: 7, cur_id: 1 }),
   },
@@ -305,21 +306,33 @@ const material = new MaterialService(materialPrisma);
 await assert.rejects(material.recalcularProgressoDoUsuario(1, 9), { status: 403 });
 await assert.rejects(material.concluirMaterial(1, 1, 9), { status: 403 });
 
-let progressErrorCode = 'P2002';
-const concurrentProgress = new MaterialService({
-  mac_matricula: { findUnique: async () => ({ usu_id: 7, cur_id: 1 }) },
+let progressErrorCode = null;
+const progressPrisma = {
+  $transaction: async callback => callback(progressPrisma),
+  $queryRaw: async () => [{ mac_id: 1 }],
+  mac_matricula: {
+    findUnique: async () => ({ usu_id: 7, cur_id: 1 }),
+    update: async () => ({}),
+  },
   mat_material: { findUnique: async () => ({ mod_modulo: { cur_id: 1 } }) },
   pro_progresso: {
-    findUnique: async () => null,
-    create: async () => {
-      throw new Prisma.PrismaClientKnownRequestError('Falha simulada', {
-        code: progressErrorCode, clientVersion: '7.8.0',
-      });
+    createMany: async query => {
+      assert.equal(query.skipDuplicates, true);
+      if (progressErrorCode) {
+        throw new Prisma.PrismaClientKnownRequestError('Falha simulada', {
+          code: progressErrorCode, clientVersion: '7.8.0',
+        });
+      }
+      return { count: 0 }; // Uma conclusão duplicada não aborta a transação.
     },
+    findMany: async () => [{ mat_id: 1 }],
   },
-});
-concurrentProgress.recalcularProgresso = async () => ({ progresso: 100 });
-assert.deepEqual(await concurrentProgress.concluirMaterial(1, 1, 7), { progresso: 100 });
+  mod_modulo: { findMany: async () => [{ materais: [{ mat_id: 1 }], avaliacao: null }] },
+  ten_tentativa: { findMany: async () => [] },
+};
+const concurrentProgress = new MaterialService(progressPrisma);
+assert.deepEqual(await concurrentProgress.concluirMaterial(1, 1, 7),
+  { progresso: 100, itensConcluidos: 1, totalItens: 1 });
 progressErrorCode = 'P2003';
 await assert.rejects(concurrentProgress.concluirMaterial(1, 1, 7), { code: 'P2003' });
 

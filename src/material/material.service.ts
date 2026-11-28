@@ -6,6 +6,7 @@ import { s3 } from '../config/aws.js';
 import { s3ObjectKey } from '../config/s3-object-key.js';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { Prisma } from '@prisma/client';
+import { lockEnrollmentProgress } from '../prisma/enrollment-progress-lock.js';
 
 @Injectable()
 export class MaterialService {
@@ -99,58 +100,28 @@ export class MaterialService {
         mat_id: number,
         userId: number,
     ) {
-        const matricula = await this.assertMatriculaOwner(mac_id, userId);
-        const material = await this.prismaService.mat_material.findUnique({
-            where: { mat_id },
-            select: { mod_modulo: { select: { cur_id: true } } },
-        });
-        if (!material) throw new NotFoundException('Material não encontrado');
-        if (material.mod_modulo.cur_id !== matricula.cur_id) {
-            throw new BadRequestException('Material não pertence ao curso da matrícula');
-        }
-
-        const existe =
-            await this.prismaService.pro_progresso.findUnique({
-
-                where: {
-
-                    mac_id_mat_id: {
-
-                        mac_id,
-
-                        mat_id,
-
-                    },
-
-                },
-
+        return this.prismaService.$transaction(async tx => {
+            const matricula = await this.assertMatriculaOwner(tx, mac_id, userId);
+            await lockEnrollmentProgress(tx, mac_id);
+            const material = await tx.mat_material.findUnique({
+                where: { mat_id },
+                select: { mod_modulo: { select: { cur_id: true } } },
             });
-
-
-        /*
-         * Se já concluiu, apenas recalcula
-         */
-
-        if (!existe) {
-            try {
-                await this.prismaService.pro_progresso.create({
-                    data: { mac_id, mat_id },
-                });
-            } catch (error) {
-                if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) {
-                    throw error;
-                }
-                // Outra chamada pode ter registrado a mesma conclusão primeiro.
+            if (!material) throw new NotFoundException('Material não encontrado');
+            if (material.mod_modulo.cur_id !== matricula.cur_id) {
+                throw new BadRequestException('Material não pertence ao curso da matrícula');
             }
-        }
-
-
-        return this.recalcularProgresso(mac_id);
-
+            // ON CONFLICT preserva a transação quando o material já foi concluído.
+            await tx.pro_progresso.createMany({
+                data: [{ mac_id, mat_id }],
+                skipDuplicates: true,
+            });
+            return this.recalcularProgressoNaTransacao(tx, mac_id);
+        });
     }
 
-    private async assertMatriculaOwner(macId: number, userId: number) {
-        const matricula = await this.prismaService.mac_matricula.findUnique({
+    private async assertMatriculaOwner(tx: Prisma.TransactionClient, macId: number, userId: number) {
+        const matricula = await tx.mac_matricula.findUnique({
             where: { mac_id: macId },
             select: { usu_id: true, cur_id: true },
         });
@@ -162,8 +133,11 @@ export class MaterialService {
     }
 
     async recalcularProgressoDoUsuario(macId: number, userId: number) {
-        await this.assertMatriculaOwner(macId, userId);
-        return this.recalcularProgresso(macId);
+        return this.prismaService.$transaction(async tx => {
+            await this.assertMatriculaOwner(tx, macId, userId);
+            await lockEnrollmentProgress(tx, macId);
+            return this.recalcularProgressoNaTransacao(tx, macId);
+        });
     }
 
 
@@ -176,9 +150,16 @@ export class MaterialService {
     async recalcularProgresso(
         mac_id: number,
     ) {
+        return this.prismaService.$transaction(async tx => {
+            await lockEnrollmentProgress(tx, mac_id);
+            return this.recalcularProgressoNaTransacao(tx, mac_id);
+        });
+    }
+
+    private async recalcularProgressoNaTransacao(tx: Prisma.TransactionClient, mac_id: number) {
 
         const matricula =
-            await this.prismaService.mac_matricula.findUnique({
+            await tx.mac_matricula.findUnique({
 
                 where: {
                     mac_id,
@@ -210,7 +191,7 @@ export class MaterialService {
          * Busca todos os módulos do curso
          */
         const modulos =
-            await this.prismaService.mod_modulo.findMany({
+            await tx.mod_modulo.findMany({
 
                 where: {
                     cur_id: matricula.cur_id,
@@ -239,7 +220,7 @@ export class MaterialService {
          * Materiais concluídos
          */
         const materiaisConcluidos =
-            await this.prismaService.pro_progresso.findMany({
+            await tx.pro_progresso.findMany({
 
                 where: {
                     mac_id,
@@ -264,7 +245,7 @@ export class MaterialService {
          * Avaliações aprovadas
          */
         const avaliacoesAprovadas =
-            await this.prismaService.ten_tentativa.findMany({
+            await tx.ten_tentativa.findMany({
 
                 where: {
 
@@ -380,7 +361,7 @@ export class MaterialService {
         /*
          * Atualiza matrícula
          */
-        await this.prismaService.mac_matricula.update({
+        await tx.mac_matricula.update({
 
             where: {
                 mac_id,
@@ -419,26 +400,16 @@ export class MaterialService {
         mac_id: number,
         mod_id: number,
     ) {
-
-        await this.prismaService.pro_progresso.deleteMany({
-
-            where: {
-
-                mac_id,
-
-                material: {
-
-                    mod_id,
-
+        return this.prismaService.$transaction(async tx => {
+            await lockEnrollmentProgress(tx, mac_id);
+            await tx.pro_progresso.deleteMany({
+                where: {
+                    mac_id,
+                    material: { mod_id },
                 },
-
-            },
-
+            });
+            return this.recalcularProgressoNaTransacao(tx, mac_id);
         });
-
-
-        return this.recalcularProgresso(mac_id);
-
     }
 
 }

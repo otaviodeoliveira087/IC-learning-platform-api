@@ -47,6 +47,7 @@ npm run build
 npx tsc -p tsconfig.build.json --noEmit
 node test/security-check.mjs
 node test/assessment-timer-check.mjs
+node test/progress-concurrency-check.mjs
 ```
 
-Os scripts verificam regras pontuais sem banco. Eles não substituem testes de integração com PostgreSQL e S3. Prepare uma branch, revise o diff e envie ao GitHub. O professor publica a revisão aprovada no Cloud Run e informa a URL e a revisão implantada. Verifique `GET /curso/all` como JSON e percorra os fluxos de cadastro, aprovação, curso, matrícula, material e avaliação antes de considerar a entrega concluída.
+Os scripts verificam regras pontuais sem banco. O teste de progresso simula a fila de uma trava por matrícula e intercala conclusões de material, recálculo e finalização de prova. Ele não comprova a execução da trava SQL. Repita a concorrência com PostgreSQL antes de publicar e valide os uploads com S3. Prepare uma branch, revise o diff e envie ao GitHub. O professor publica a revisão aprovada no Cloud Run e informa a URL e a revisão implantada. Verifique `GET /curso/all` como JSON e percorra os fluxos de cadastro, aprovação, curso, matrícula, material e avaliação antes de considerar a entrega concluída.

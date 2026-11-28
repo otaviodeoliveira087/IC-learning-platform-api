@@ -1,5 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { lockEnrollmentProgress } from '../prisma/enrollment-progress-lock.js';
 import { assertCourseEditor } from '../auth/course-access.js';
 import { CreateAvaliacaoDto, FinalizarProvaDto } from './dto/create-avaliacao.dto.js';
 import { Prisma } from '@prisma/client';
@@ -945,6 +946,8 @@ export class AvaliacaoService {
              *
              */
 
+            await lockEnrollmentProgress(tx, matricula.mac_id);
+
             if (!aprovado) {
 
                 const materiaisModulo =
@@ -1094,6 +1097,7 @@ export class AvaliacaoService {
     ) {
 
         return this.prisma.$transaction(async tx => {
+            await tx.$queryRaw`SELECT "ten_id" FROM "ten_tentativa" WHERE "ten_id" = ${dto.tentativaId} FOR UPDATE`;
 
             /*
              * 1. Busca a tentativa
@@ -1265,6 +1269,8 @@ export class AvaliacaoService {
              * Remove o progresso dos materiais
              * pertencentes ao módulo da avaliação.
              */
+
+            await lockEnrollmentProgress(tx, matricula.mac_id);
 
             if (!aprovado) {
 
