@@ -52,6 +52,7 @@ try {
   if (!ready) throw new Error('Integration API did not start. See integration-api.log.');
   await run('test/local-flow-check.mjs');
   await run('test/local-migration-guards-check.mjs');
+  await run('test/local-upload-recovery-check.mjs');
 } finally {
   if (!exit && api.pid) {
     const stopped = new Promise(resolve => api.once('exit', resolve));

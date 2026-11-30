@@ -59,6 +59,16 @@ essa mesma verificacao. A senha declarada ali pertence apenas ao banco descartav
 do job. A configuracao segue o modelo de [servicos PostgreSQL do GitHub Actions](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers).
 Este workflow ampliado ainda precisa executar no GitHub depois do envio da branch.
 
+## Falha e recuperacao de upload
+
+O comando integrado tambem executa `test/local-upload-recovery-check.mjs`.
+Ele inicia uma API temporaria com destino local invalido, exige HTTP 503 com
+mensagem em portugues e confirma que nenhum material foi criado. Depois inicia
+uma API com armazenamento valido e repete o envio: exige um unico registro e
+bytes identicos na leitura do arquivo. As duas APIs encerram no finally.
+O teste verifica tambem a traducao de erro do cliente S3 com uma falha simulada,
+sem conexao AWS. O S3 real ainda exige validacao no ambiente oficial.
+
 ## Protecoes das migracoes em desenvolvimento
 
 Com o PostgreSQL local ativo, `node test/local-migration-guards-check.mjs`

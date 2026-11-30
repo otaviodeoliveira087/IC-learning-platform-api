@@ -2,6 +2,14 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname, resolve, sep } from 'node:path';
 import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { s3 } from './aws.js';
+import { ServiceUnavailableException } from '@nestjs/common';
+
+function uploadUnavailable(cause: unknown): never {
+    throw new ServiceUnavailableException(
+        'Não foi possível enviar o arquivo. Tente novamente em instantes.',
+        { cause },
+    );
+}
 
 export function localStorageConfig() {
     const driver = process.env.STORAGE_DRIVER || 's3';
@@ -22,13 +30,13 @@ export async function uploadFile(key: string, file: Express.Multer.File): Promis
     if (local) {
         const target = resolve(local.directory, key);
         if (!target.startsWith(local.directory + sep)) throw new Error('Caminho de arquivo inválido.');
-        await mkdir(dirname(target), { recursive: true });
-        await writeFile(target, file.buffer, { flag: 'wx' });
+        await mkdir(dirname(target), { recursive: true }).catch(uploadUnavailable);
+        await writeFile(target, file.buffer, { flag: 'wx' }).catch(uploadUnavailable);
         return `${local.baseUrl}/${key.split('/').map(encodeURIComponent).join('/')}`;
     }
     const bucket = process.env.AWS_BUCKET_NAME;
     const region = process.env.AWS_REGION;
     if (!bucket || !region) throw new Error('AWS_BUCKET_NAME e AWS_REGION devem estar configurados.');
-    await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: file.buffer, ContentType: file.mimetype }));
+    await s3.send(new PutObjectCommand({ Bucket: bucket, Key: key, Body: file.buffer, ContentType: file.mimetype })).catch(uploadUnavailable);
     return `https://${bucket}.s3.${region}.amazonaws.com/${key}`;
 }
