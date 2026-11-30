@@ -2,10 +2,9 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { createCursoDto } from './dto/create-curso.dto.js';
-import { s3 } from '../config/aws.js';
+import { uploadFile } from '../config/file-storage.js';
 import { s3ObjectKey } from '../config/s3-object-key.js';
 
-import { PutObjectCommand } from '@aws-sdk/client-s3';
 
 @Injectable()
 export class CursoService {
@@ -19,50 +18,14 @@ export class CursoService {
         conteudoModulo: Express.Multer.File | undefined,
         usuarioId: number,
     ) {
-        const bucket = process.env.AWS_BUCKET_NAME;
-        const region = process.env.AWS_REGION;
-
-        if (!bucket || !region) {
-            throw new Error(
-                'AWS_BUCKET_NAME e AWS_REGION devem estar configurados.',
-            );
-        }
-
-        // Upload da capa do curso
         const capaName = s3ObjectKey('cursos/capas', capa.originalname);
-
-        await s3.send(
-            new PutObjectCommand({
-                Bucket: bucket,
-                Key: capaName,
-                Body: capa.buffer,
-                ContentType: capa.mimetype,
-            }),
-        );
-
-        const imageUrl =
-            `https://${bucket}.s3.${region}.amazonaws.com/${capaName}`;
-
-        // Upload do conteúdo do módulo
+        const imageUrl = await uploadFile(capaName, capa);
         let moduloUrl = '';
-
         if (conteudoModulo) {
             const moduloName = s3ObjectKey('cursos/modulos', conteudoModulo.originalname);
-
-            await s3.send(
-                new PutObjectCommand({
-                    Bucket: bucket,
-                    Key: moduloName,
-                    Body: conteudoModulo.buffer,
-                    ContentType: conteudoModulo.mimetype,
-                }),
-            );
-
-            moduloUrl =
-                `https://${bucket}.s3.${region}.amazonaws.com/${moduloName}`;
+            moduloUrl = await uploadFile(moduloName, conteudoModulo);
         }
 
-        // Criação do curso no banco de dados
         return this.prismaService.cur_curso.create({
             data: {
                 cur_titulo: data.cur_titulo,

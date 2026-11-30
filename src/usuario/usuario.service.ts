@@ -3,11 +3,8 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateUserProfessorDto } from './dto/create-user-professor.dto.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import * as bcrypt from 'bcrypt';
-import { s3 }
-    from '../config/aws.js';
+import { uploadFile } from '../config/file-storage.js';
 import { s3ObjectKey } from '../config/s3-object-key.js';
-import { PutObjectCommand }
-    from '@aws-sdk/client-s3';
 import { userSafeSelect } from './user-safe-select.js';
 import { Prisma } from '@prisma/client';
 
@@ -83,33 +80,9 @@ export class UsuarioService {
             );
         }
 
-        const bucket = process.env.AWS_BUCKET_NAME;
-        const region = process.env.AWS_REGION;
-
-        if (!bucket || !region) {
-            throw new Error(
-                'AWS_BUCKET_NAME e AWS_REGION devem estar configurados.',
-            );
-        }
-
-        // Define o caminho do arquivo no S3
         const fileName = s3ObjectKey('curriculos', file.originalname);
+        const pdfUrl = await uploadFile(fileName, file);
 
-        // Envia o currículo para o Amazon S3
-        await s3.send(
-            new PutObjectCommand({
-                Bucket: bucket,
-                Key: fileName,
-                Body: file.buffer,
-                ContentType: file.mimetype,
-            }),
-        );
-
-        // Gera a URL do currículo
-        const pdfUrl =
-            `https://${bucket}.s3.${region}.amazonaws.com/${fileName}`;
-
-        // Criptografa a senha
         const hashPassword = await bcrypt.hash(
             data.usu_senha,
             10,

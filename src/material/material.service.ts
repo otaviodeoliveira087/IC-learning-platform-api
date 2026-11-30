@@ -2,9 +2,8 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { assertCourseEditor } from '../auth/course-access.js';
 import { CreateMaterialDto } from './dto/create-material.dto.js';
-import { s3 } from '../config/aws.js';
+import { uploadFile } from '../config/file-storage.js';
 import { s3ObjectKey } from '../config/s3-object-key.js';
-import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { Prisma } from '@prisma/client';
 import { lockEnrollmentProgress } from '../prisma/enrollment-progress-lock.js';
 
@@ -32,27 +31,7 @@ export class MaterialService {
 
         const fileName = s3ObjectKey('cursos/materiais', file.originalname);
 
-        await s3.send(
-            new PutObjectCommand({
-
-                Bucket:
-                    process.env.AWS_BUCKET_NAME,
-
-                Key:
-                    fileName,
-
-                Body:
-                    file.buffer,
-
-                ContentType:
-                    file.mimetype,
-
-            }),
-        );
-
-        const fileUrl =
-            `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${fileName}`;
-
+        const fileUrl = await uploadFile(fileName, file);
 
         return this.prismaService.mat_material.create({
 

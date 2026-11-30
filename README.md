@@ -42,6 +42,27 @@ O cadastro público cria alunos (tipo 3) e professores pendentes (tipo 2). Não 
 
 ## Verificações e entrega
 
+### Desenvolvimento com banco e arquivos locais
+
+Use um PostgreSQL separado para testes. O modo `STORAGE_DRIVER=local` exige
+`NODE_ENV=development`, `LOCAL_UPLOAD_DIR` e `LOCAL_UPLOAD_URL` com host
+`http://127.0.0.1`. Nesse modo a API escuta somente em `127.0.0.1` e publica os
+arquivos de teste em `/local-files`. Use apenas dados fictícios: quem usa esse
+computador pode abrir as URLs locais. O padrão continua sendo S3.
+
+Depois de aplicar as migrações em um banco local vazio chamado `otavio_dev`,
+defina `LOCAL_ACCOUNTS_FILE` fora do repositório e rode `node scripts/seed-local.mjs`.
+O script só aceita o banco `otavio_dev` em `127.0.0.1` e modo development. Cria
+administrador, professor e aluno com senhas aleatórias salvas no arquivo indicado;
+uma nova execução preserva as contas existentes.
+
+Com API e PostgreSQL locais ativos, `node test/local-flow-check.mjs` testa login,
+cadastro e aprovação de professor, proposta e aprovação de curso, uploads locais,
+matrícula, conclusões simultâneas e prova com retomada e resultado. Cria registros
+fictícios novos a cada execução. Não execute esse teste contra produção. O teste
+exige o ambiente local da instalação OTAVIO e salva o relatório em
+`D:/OTAVIO-local/logs/local-flow.json`. Ele valida armazenamento local, não S3.
+
 ```powershell
 npm run build
 npx tsc -p tsconfig.build.json --noEmit
