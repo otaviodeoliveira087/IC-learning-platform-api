@@ -69,6 +69,10 @@ const progress=await call('GET',`/material/matricula/${enrollment.mac_id}`,null,
 assert.equal(progress.progresso,100); assert.equal(progress.itensConcluidos,2);
 console.log('Progress after concurrent completion:',JSON.stringify(progress));
 const exam=await call('POST','/avaliacao/register',{ava_titulo:'Prova local',ava_tipo:'PROVA',ava_tempo_limite:2,proctoring:false,mod_id:module.mod_id,questoes:[{texto:'Quanto e 1 + 1?',alternativas:[{texto:'2',correta:true},{texto:'3',correta:false}]}]},teacherToken,201);
+const progressAfterExam=await call('GET',`/matricula/usuario/${student.usu_id}/curso/${course.cur_id}`,null,studentToken);
+assert.equal(progressAfterExam.progresso,66.67,'New assessment must reduce cached completion');
+const areaAfterExam=await call('GET','/area-candidato/me',null,studentToken);
+assert.equal(areaAfterExam.cursos.find(c=>c.id===course.cur_id).progresso,66.67);
 const attempt=await call('POST',`/avaliacao/${exam.ava_id}/iniciar`,null,studentToken,201);
 let state=await call('POST',`/avaliacao/tentativa/${attempt.tentativaId}/abrir`,null,studentToken,201);
 const resumed=await call('GET',`/avaliacao/tentativa/${attempt.tentativaId}`,null,studentToken);assert.equal(resumed.prazo,state.prazo);
@@ -137,6 +141,7 @@ try {
  const extraForm=new FormData(); for(const [k,v] of Object.entries({mat_titulo:'Material concorrente novo',mat_ordem:'3',mod_id:String(module.mod_id),tim_id:'2'}))extraForm.set(k,v);
  extraForm.set('file',new Blob([pdf],{type:'application/pdf'}),'extra.pdf');
  const extraMaterial=await call('POST','/material/register',extraForm,teacherToken,201);
+ const afterNewMaterial=await call('GET',`/matricula/usuario/${student.usu_id}/curso/${course.cur_id}`,null,studentToken);assert.equal(afterNewMaterial.progresso,60);
  const beforeMixed=await call('GET',`/material/matricula/${enrollment.mac_id}`,null,studentToken);assert.equal(beforeMixed.progresso,60);
  const mixed=await Promise.all([
   call('POST',`/avaliacao/tentativa/${fourth.tentativaId}/finalizar`,null,studentToken,201),

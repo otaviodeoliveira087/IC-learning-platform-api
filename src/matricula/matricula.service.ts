@@ -5,11 +5,13 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { Prisma } from '@prisma/client';
+import { MaterialService } from '../material/material.service.js';
 
 @Injectable()
 export class MatriculaService {
     constructor(
         private readonly prismaService: PrismaService,
+        private readonly materialService: MaterialService,
     ) { }
 
     async createMatricula(data: {
@@ -71,9 +73,13 @@ export class MatriculaService {
             return null;
         }
 
+        const { progresso } = await this.materialService.recalcularProgressoDoUsuario(
+            matricula.mac_id,
+            usu_id,
+        );
         return {
             matriculado: true,
-            progresso: matricula.mac_progresso ?? 0,
+            progresso,
             mac_id: matricula.mac_id,
         };
     }

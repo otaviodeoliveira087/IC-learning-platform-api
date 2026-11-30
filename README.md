@@ -40,6 +40,14 @@ npx prisma migrate deploy
 
 O cadastro público cria alunos (tipo 3) e professores pendentes (tipo 2). Não existe fluxo público para criar o primeiro administrador (tipo 1). Confirme se a conta administradora já existe e está ativa antes dos testes de aprovação.
 
+## Progresso depois de alterar o conteudo
+
+A consulta da matricula e a area do aluno recalculam o progresso com os materiais
+e avaliacoes atuais antes de responder. Adicionar uma atividade pode reduzir um
+percentual antes completo. A consulta usa a mesma trava por matricula das conclusoes
+e provas, preserva as conclusoes existentes e atualiza o percentual salvo.
+O teste integrado cobre a inclusao de nova avaliacao e novo material apos conclusoes.
+
 ## Teste integrado em um comando
 
 Apos build e migracoes no banco local, rode `node test/run-local-integration.mjs`.

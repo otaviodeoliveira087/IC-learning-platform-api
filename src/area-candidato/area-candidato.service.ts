@@ -1,9 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { MaterialService } from '../material/material.service.js';
 
 @Injectable()
 export class AreaCandidatoService {
-    constructor(private readonly prismaService: PrismaService) { }
+    constructor(
+        private readonly prismaService: PrismaService,
+        private readonly materialService: MaterialService,
+    ) { }
 
 
     async buscarAreaCandidato(
@@ -23,7 +27,7 @@ export class AreaCandidatoService {
 
                         macMatriculas: {
                             select: {
-                                mac_progresso: true,
+                                mac_id: true,
                                 cur_curso: {
                                     select: {
                                         cur_id: true,
@@ -48,37 +52,23 @@ export class AreaCandidatoService {
             );
         }
 
-        const cursos =
-            usuario.macMatriculas.map(
-                (matricula) => ({
+        const cursos = await Promise.all(
+            usuario.macMatriculas.map(async (matricula) => {
+                const { progresso } = await this.materialService.recalcularProgressoDoUsuario(
+                    matricula.mac_id,
+                    usuId,
+                );
+                return {
                     id: matricula.cur_curso.cur_id,
-
-                    titulo:
-                        matricula.cur_curso
-                            .cur_titulo,
-
-                    descricao:
-                        matricula.cur_curso
-                            .cur_descricao,
-
-                    capa:
-                        matricula.cur_curso
-                            .cur_capa_url,
-
-                    progresso:
-                        matricula.mac_progresso,
-
-                    totalModulos:
-                        matricula.cur_curso
-                            .modulos.length,
-
-                    moduloAtual:
-                        matricula.cur_curso
-                            .modulos?.[0]
-                            ?.mod_titulo ??
-                        'Não iniciado',
-                }),
-            );
+                    titulo: matricula.cur_curso.cur_titulo,
+                    descricao: matricula.cur_curso.cur_descricao,
+                    capa: matricula.cur_curso.cur_capa_url,
+                    progresso,
+                    totalModulos: matricula.cur_curso.modulos.length,
+                    moduloAtual: matricula.cur_curso.modulos?.[0]?.mod_titulo ?? 'Não iniciado',
+                };
+            }),
+        );
 
         return {
             usuario: {
