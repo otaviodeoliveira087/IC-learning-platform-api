@@ -21,6 +21,8 @@ import { CursoService } from './curso.service.js';
 import { createCursoDto } from './dto/create-curso.dto.js';
 
 import { JwtAuthGuard } from '../auth/guards/jwt.guards.js';
+import { AdminGuard } from '../auth/guards/admin.guard.js';
+import { EducatorGuard } from '../auth/guards/educator.guard.js';
 import { CurrentUser } from '../auth/decorators/current-user.decorator.js';
 
 @Controller('curso')
@@ -32,7 +34,7 @@ export class CursoController {
     ) { }
 
     @Post("register")
-    @UseGuards(JwtAuthGuard)
+    @UseGuards(JwtAuthGuard, EducatorGuard)
     @UseInterceptors(
         FileFieldsInterceptor([
             {
@@ -51,7 +53,7 @@ export class CursoController {
         files: {
             file?: Express.Multer.File[];
             conteudoModulo?: Express.Multer.File[];
-        },
+        } | undefined,
 
         @Body()
         data: createCursoDto,
@@ -59,11 +61,14 @@ export class CursoController {
         @CurrentUser()
         user: any,
     ) {
-        if (!files.file?.length) {
+        const capa = files?.file?.[0];
+        const conteudoModulo = files?.conteudoModulo?.[0];
+
+        if (!capa) {
             throw new BadRequestException("A capa é obrigatória");
         }
 
-        if (!files.conteudoModulo?.length) {
+        if (!conteudoModulo) {
             throw new BadRequestException("O conteúdo do módulo é obrigatório");
         }
 
@@ -71,9 +76,9 @@ export class CursoController {
 
             data,
 
-            files.file?.[0],
+            capa,
 
-            files.conteudoModulo[0],
+            conteudoModulo,
 
             user.usu_id,
 
@@ -104,7 +109,8 @@ export class CursoController {
 
     @Get('pendentes')
     @UseGuards(
-        JwtAuthGuard
+        JwtAuthGuard,
+        AdminGuard
     )
     async getCursosPendentes() {
 
@@ -116,7 +122,8 @@ export class CursoController {
         'aprovar/:id'
     )
     @UseGuards(
-        JwtAuthGuard
+        JwtAuthGuard,
+        AdminGuard
     )
     async aprovarCurso(
         @Param(
@@ -136,7 +143,8 @@ export class CursoController {
         'rejeitar/:id'
     )
     @UseGuards(
-        JwtAuthGuard
+        JwtAuthGuard,
+        AdminGuard
     )
     async rejeitarCurso(
         @Param(
@@ -161,12 +169,13 @@ export class CursoController {
     @Get(":id")
     @UseGuards(JwtAuthGuard)
     findById(
-        @Param("id") id: string,
+        @Param("id", ParseIntPipe) id: number,
         @CurrentUser() user: any,
     ) {
         return this.cursoService.findCursoById(
-            Number(id),
+            id,
             user.usu_id,
+            user.id_tipo_usuario,
         );
     }
 

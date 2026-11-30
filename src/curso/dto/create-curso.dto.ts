@@ -16,9 +16,6 @@ export class createCursoDto {
     @IsString()
     cur_n_modulos!: string;
 
-    @IsString()
-    cur_conteudo_modulos!: string;
-
     @IsOptional()
     @IsString()
     cur_carga_horaria_modulos?: string;

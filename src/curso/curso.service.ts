@@ -1,11 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 
 import { PrismaService } from '../prisma/prisma.service.js';
 import { createCursoDto } from './dto/create-curso.dto.js';
-import { s3 } from '../config/aws.js';
+import { uploadFile } from '../config/file-storage.js';
+import { s3ObjectKey } from '../config/s3-object-key.js';
 
-import { PutObjectCommand } from '@aws-sdk/client-s3';
-import { v4 as uuidv4 } from 'uuid';
 
 @Injectable()
 export class CursoService {
@@ -19,52 +18,14 @@ export class CursoService {
         conteudoModulo: Express.Multer.File | undefined,
         usuarioId: number,
     ) {
-        const bucket = process.env.AWS_BUCKET_NAME;
-        const region = process.env.AWS_REGION;
-
-        if (!bucket || !region) {
-            throw new Error(
-                'AWS_BUCKET_NAME e AWS_REGION devem estar configurados.',
-            );
-        }
-
-        // Upload da capa do curso
-        const capaName =
-            `cursos/capas/${uuidv4()}-${capa.originalname}`;
-
-        await s3.send(
-            new PutObjectCommand({
-                Bucket: bucket,
-                Key: capaName,
-                Body: capa.buffer,
-                ContentType: capa.mimetype,
-            }),
-        );
-
-        const imageUrl =
-            `https://${bucket}.s3.${region}.amazonaws.com/${capaName}`;
-
-        // Upload do conteúdo do módulo
+        const capaName = s3ObjectKey('cursos/capas', capa.originalname);
+        const imageUrl = await uploadFile(capaName, capa);
         let moduloUrl = '';
-
         if (conteudoModulo) {
-            const moduloName =
-                `cursos/modulos/${uuidv4()}-${conteudoModulo.originalname}`;
-
-            await s3.send(
-                new PutObjectCommand({
-                    Bucket: bucket,
-                    Key: moduloName,
-                    Body: conteudoModulo.buffer,
-                    ContentType: conteudoModulo.mimetype,
-                }),
-            );
-
-            moduloUrl =
-                `https://${bucket}.s3.${region}.amazonaws.com/${moduloName}`;
+            const moduloName = s3ObjectKey('cursos/modulos', conteudoModulo.originalname);
+            moduloUrl = await uploadFile(moduloName, conteudoModulo);
         }
 
-        // Criação do curso no banco de dados
         return this.prismaService.cur_curso.create({
             data: {
                 cur_titulo: data.cur_titulo,
@@ -93,12 +54,19 @@ export class CursoService {
             where: {
                 cur_status: 'ATIVO',
             },
+            select: {
+                cur_id: true,
+                cur_titulo: true,
+                cur_descricao: true,
+                cur_capa_url: true,
+            },
         });
     }
 
     async findCursoById(
         id: number,
         usuarioId: number,
+        tipoUsuarioId: number,
     ) {
         const curso =
             await this.prismaService.cur_curso.findUnique({
@@ -144,11 +112,27 @@ export class CursoService {
             return null;
         }
 
+        const podeEditar = tipoUsuarioId === 1 ||
+            (tipoUsuarioId === 2 && curso.professor_id === usuarioId);
+        if (curso.cur_status !== 'ATIVO' && !podeEditar) {
+            throw new NotFoundException('Curso não encontrado');
+        }
+
+        const matricula = podeEditar ? null : await this.prismaService.mac_matricula.findFirst({
+            where: { usu_id: usuarioId, cur_id: curso.cur_id },
+            select: { mac_id: true },
+        });
+        const podeVerMateriais = podeEditar || !!matricula;
+
         return {
             ...curso,
+            podeEditar,
+            cur_conteudo_modulos: podeEditar ? curso.cur_conteudo_modulos : null,
             modulos: curso.modulos.map((modulo) => {
+                const materiais = modulo.materais.map((material) =>
+                    podeVerMateriais ? material : { ...material, mat_url: null });
                 if (!modulo.avaliacao) {
-                    return modulo;
+                    return { ...modulo, materais: materiais };
                 }
 
                 const tentativa =
@@ -156,6 +140,7 @@ export class CursoService {
 
                 return {
                     ...modulo,
+                    materais: materiais,
                     avaliacao: {
                         ava_id: modulo.avaliacao.ava_id,
                         ava_titulo: modulo.avaliacao.ava_titulo,
@@ -207,25 +192,27 @@ export class CursoService {
     }
 
     async aprovarCurso(id: number) {
-        return this.prismaService.cur_curso.update({
-            where: {
-                cur_id: id,
-            },
-            data: {
-                cur_status: 'ATIVO',
-            },
-        });
+        return this.decidirCurso(id, 'ATIVO');
     }
 
     async rejeitarCurso(id: number) {
-        return this.prismaService.cur_curso.update({
-            where: {
-                cur_id: id,
-            },
-            data: {
-                cur_status: 'REJEITADO',
-            },
+        return this.decidirCurso(id, 'REJEITADO');
+    }
+
+    private async decidirCurso(id: number, status: 'ATIVO' | 'REJEITADO') {
+        const result = await this.prismaService.cur_curso.updateMany({
+            where: { cur_id: id, cur_status: 'PENDENTE' },
+            data: { cur_status: status },
         });
+        if (result.count === 0) {
+            const curso = await this.prismaService.cur_curso.findUnique({
+                where: { cur_id: id },
+                select: { cur_id: true },
+            });
+            if (!curso) throw new NotFoundException('Curso não encontrado');
+            throw new BadRequestException('Curso já foi analisado');
+        }
+        return this.prismaService.cur_curso.findUnique({ where: { cur_id: id } });
     }
 
     findCursoByTitulo(titulo: string) {
@@ -236,6 +223,12 @@ export class CursoService {
                     mode: 'insensitive',
                 },
                 cur_status: 'ATIVO',
+            },
+            select: {
+                cur_id: true,
+                cur_titulo: true,
+                cur_descricao: true,
+                cur_capa_url: true,
             },
         });
     }

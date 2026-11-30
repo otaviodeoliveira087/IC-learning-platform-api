@@ -1,8 +1,10 @@
-import { Body, Controller, Get, Param, Patch, Post, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
 import { UsuarioService } from './usuario.service.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { CreateUserProfessorDto } from './dto/create-user-professor.dto.js'
+import { JwtAuthGuard } from '../auth/guards/jwt.guards.js';
+import { AdminGuard } from '../auth/guards/admin.guard.js';
 
 @Controller('usuario')
 export class UsuarioController {
@@ -10,6 +12,7 @@ export class UsuarioController {
     constructor(private readonly usuarioService: UsuarioService) { }
 
     @Get('all')
+    @UseGuards(JwtAuthGuard, AdminGuard)
     async findAllUsers() {
         return this.usuarioService.findAllUsers()
     }
@@ -32,21 +35,25 @@ export class UsuarioController {
     }
 
     @Get('/pendentes')
+    @UseGuards(JwtAuthGuard, AdminGuard)
     buscarPendentes() {
         return this.usuarioService.buscarPendentes();
     }
 
     @Patch('/aprovar/:id')
-    aprovar(@Param('id') id: string) {
-        return this.usuarioService.aprovarUsuario(Number(id));
+    @UseGuards(JwtAuthGuard, AdminGuard)
+    aprovar(@Param('id', ParseIntPipe) id: number) {
+        return this.usuarioService.aprovarUsuario(id);
     }
 
     @Patch('/rejeitar/:id')
-    rejeitar(@Param('id') id: string) {
-        return this.usuarioService.rejeitarUsuario(Number(id));
+    @UseGuards(JwtAuthGuard, AdminGuard)
+    rejeitar(@Param('id', ParseIntPipe) id: number) {
+        return this.usuarioService.rejeitarUsuario(id);
     }
 
     @Get("estatisticas")
+    @UseGuards(JwtAuthGuard, AdminGuard)
     getEstatisticas() {
         return this.usuarioService.getEstatisticas();
     }

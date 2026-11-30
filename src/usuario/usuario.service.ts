@@ -1,22 +1,19 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateUserProfessorDto } from './dto/create-user-professor.dto.js';
 import { CreateUserDto } from './dto/create-user.dto.js';
-import { usu_usuario } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
-import { s3 }
-    from '../config/aws.js';
-import { PutObjectCommand }
-    from '@aws-sdk/client-s3';
-import { v4 as uuidv4 }
-    from 'uuid';
+import { uploadFile } from '../config/file-storage.js';
+import { s3ObjectKey } from '../config/s3-object-key.js';
+import { userSafeSelect } from './user-safe-select.js';
+import { Prisma } from '@prisma/client';
 
 @Injectable()
 export class UsuarioService {
 
     constructor(private readonly prismaService: PrismaService) { }
 
-    async createUser(data: CreateUserDto): Promise<usu_usuario> {
+    async createUser(data: CreateUserDto) {
         const usuarioExistente = await this.prismaService.usu_usuario.findUnique({
             where: { usu_email: data.usu_email }
         });
@@ -27,25 +24,33 @@ export class UsuarioService {
 
         const hashPassword = await bcrypt.hash(data.usu_senha, 10);
 
-        return this.prismaService.usu_usuario.create({
-            data: {
-                usu_nome: data.usu_nome,
-                usu_email: data.usu_email,
-                usu_senha: hashPassword,
+        try {
+            return await this.prismaService.usu_usuario.create({
+                select: userSafeSelect,
+                data: {
+                    usu_nome: data.usu_nome,
+                    usu_email: data.usu_email,
+                    usu_senha: hashPassword,
 
-                tiu_tipo_usuario: {
-                    connect: {
-                        tiu_id: 3
+                    tiu_tipo_usuario: {
+                        connect: {
+                            tiu_id: 3
+                        }
                     }
                 }
+            });
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+                throw new ConflictException('Usuário já cadastrado');
             }
-        });
+            throw error;
+        }
     }
 
     async createUserProfessor(
         data: CreateUserProfessorDto,
         file: Express.Multer.File,
-    ): Promise<usu_usuario> {
+    ) {
 
         // Verifica se o currículo foi enviado
         if (!file) {
@@ -75,61 +80,44 @@ export class UsuarioService {
             );
         }
 
-        const bucket = process.env.AWS_BUCKET_NAME;
-        const region = process.env.AWS_REGION;
+        const fileName = s3ObjectKey('curriculos', file.originalname);
+        const pdfUrl = await uploadFile(fileName, file);
 
-        if (!bucket || !region) {
-            throw new Error(
-                'AWS_BUCKET_NAME e AWS_REGION devem estar configurados.',
-            );
-        }
-
-        // Define o caminho do arquivo no S3
-        const fileName =
-            `curriculos/${uuidv4()}-${file.originalname}`;
-
-        // Envia o currículo para o Amazon S3
-        await s3.send(
-            new PutObjectCommand({
-                Bucket: bucket,
-                Key: fileName,
-                Body: file.buffer,
-                ContentType: file.mimetype,
-            }),
-        );
-
-        // Gera a URL do currículo
-        const pdfUrl =
-            `https://${bucket}.s3.${region}.amazonaws.com/${fileName}`;
-
-        // Criptografa a senha
         const hashPassword = await bcrypt.hash(
             data.usu_senha,
             10,
         );
 
         // Cadastra o professor como pendente
-        return this.prismaService.usu_usuario.create({
-            data: {
-                usu_nome: data.usu_nome,
-                usu_email: data.usu_email,
-                usu_senha: hashPassword,
-                usu_proposta: data.usu_proposta,
-                usu_curriculo: pdfUrl,
-                usu_lattes: data.usu_lattes,
-                usu_status: 'PENDENTE',
+        try {
+            return await this.prismaService.usu_usuario.create({
+                select: userSafeSelect,
+                data: {
+                    usu_nome: data.usu_nome,
+                    usu_email: data.usu_email,
+                    usu_senha: hashPassword,
+                    usu_proposta: data.usu_proposta,
+                    usu_curriculo: pdfUrl,
+                    usu_lattes: data.usu_lattes,
+                    usu_status: 'PENDENTE',
 
-                tiu_tipo_usuario: {
-                    connect: {
-                        tiu_id: 2,
+                    tiu_tipo_usuario: {
+                        connect: {
+                            tiu_id: 2,
+                        },
                     },
                 },
-            },
-        });
+            });
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+                throw new ConflictException('Usuário já cadastrado');
+            }
+            throw error;
+        }
     }
 
-    async findAllUsers(): Promise<usu_usuario[]> {
-        return this.prismaService.usu_usuario.findMany()
+    async findAllUsers() {
+        return this.prismaService.usu_usuario.findMany({ select: userSafeSelect })
     }
 
     async findOneByEmail(usu_email: string) {
@@ -161,24 +149,29 @@ export class UsuarioService {
     }
 
     async aprovarUsuario(id: number) {
-        return this.prismaService.usu_usuario.update({
-            where: {
-                usu_id: id,
-            },
-            data: {
-                usu_status: 'ATIVO',
-            },
-        });
+        return this.decidirUsuario(id, 'ATIVO');
     }
 
     async rejeitarUsuario(id: number) {
-        return this.prismaService.usu_usuario.update({
-            where: {
-                usu_id: id,
-            },
-            data: {
-                usu_status: 'REJEITADO',
-            },
+        return this.decidirUsuario(id, 'REJEITADO');
+    }
+
+    private async decidirUsuario(id: number, status: 'ATIVO' | 'REJEITADO') {
+        const result = await this.prismaService.usu_usuario.updateMany({
+            where: { usu_id: id, usu_status: 'PENDENTE' },
+            data: { usu_status: status },
+        });
+        if (result.count === 0) {
+            const usuario = await this.prismaService.usu_usuario.findUnique({
+                where: { usu_id: id },
+                select: { usu_id: true },
+            });
+            if (!usuario) throw new NotFoundException('Usuário não encontrado');
+            throw new BadRequestException('Usuário já foi analisado');
+        }
+        return this.prismaService.usu_usuario.findUnique({
+            where: { usu_id: id },
+            select: userSafeSelect,
         });
     }
 
@@ -203,5 +196,5 @@ export class UsuarioService {
             alunos,
             professores,
         };
-    } F
+    }
 }

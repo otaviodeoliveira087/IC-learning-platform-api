@@ -1,9 +1,11 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { assertCourseEditor } from '../auth/course-access.js';
 import { CreateMaterialDto } from './dto/create-material.dto.js';
-import { s3 } from '../config/aws.js';
-import { PutObjectCommand } from '@aws-sdk/client-s3';
-import { v4 as uuidv4 } from 'uuid';
+import { uploadFile } from '../config/file-storage.js';
+import { s3ObjectKey } from '../config/s3-object-key.js';
+import { Prisma } from '@prisma/client';
+import { lockEnrollmentProgress } from '../prisma/enrollment-progress-lock.js';
 
 @Injectable()
 export class MaterialService {
@@ -15,33 +17,21 @@ export class MaterialService {
 
     async createMaterial(
         data: CreateMaterialDto,
-        file: Express.Multer.File
+        file: Express.Multer.File,
+        userId: number,
+        roleId: number,
     ) {
+        if (!file) throw new BadRequestException('Arquivo obrigatório');
+        const module = await this.prismaService.mod_modulo.findUnique({
+            where: { mod_id: Number(data.mod_id) },
+            select: { cur_id: true },
+        });
+        if (!module) throw new NotFoundException('Módulo não encontrado');
+        await assertCourseEditor(this.prismaService, module.cur_id, userId, roleId);
 
-        const fileName =
-            `cursos/materiais/${uuidv4()}-${file.originalname}`;
+        const fileName = s3ObjectKey('cursos/materiais', file.originalname);
 
-        await s3.send(
-            new PutObjectCommand({
-
-                Bucket:
-                    process.env.AWS_BUCKET_NAME,
-
-                Key:
-                    fileName,
-
-                Body:
-                    file.buffer,
-
-                ContentType:
-                    file.mimetype,
-
-            }),
-        );
-
-        const fileUrl =
-            `https://${process.env.AWS_BUCKET_NAME}.s3.${process.env.AWS_REGION}.amazonaws.com/${fileName}`;
-
+        const fileUrl = await uploadFile(fileName, file);
 
         return this.prismaService.mat_material.create({
 
@@ -87,49 +77,46 @@ export class MaterialService {
     async concluirMaterial(
         mac_id: number,
         mat_id: number,
+        userId: number,
     ) {
-
-        const existe =
-            await this.prismaService.pro_progresso.findUnique({
-
-                where: {
-
-                    mac_id_mat_id: {
-
-                        mac_id,
-
-                        mat_id,
-
-                    },
-
-                },
-
+        return this.prismaService.$transaction(async tx => {
+            const matricula = await this.assertMatriculaOwner(tx, mac_id, userId);
+            await lockEnrollmentProgress(tx, mac_id);
+            const material = await tx.mat_material.findUnique({
+                where: { mat_id },
+                select: { mod_modulo: { select: { cur_id: true } } },
             });
-
-
-        /*
-         * Se já concluiu, apenas recalcula
-         */
-
-        if (!existe) {
-
-            await this.prismaService.pro_progresso.create({
-
-                data: {
-
-                    mac_id,
-
-                    mat_id,
-
-                },
-
+            if (!material) throw new NotFoundException('Material não encontrado');
+            if (material.mod_modulo.cur_id !== matricula.cur_id) {
+                throw new BadRequestException('Material não pertence ao curso da matrícula');
+            }
+            // ON CONFLICT preserva a transação quando o material já foi concluído.
+            await tx.pro_progresso.createMany({
+                data: [{ mac_id, mat_id }],
+                skipDuplicates: true,
             });
+            return this.recalcularProgressoNaTransacao(tx, mac_id);
+        });
+    }
 
+    private async assertMatriculaOwner(tx: Prisma.TransactionClient, macId: number, userId: number) {
+        const matricula = await tx.mac_matricula.findUnique({
+            where: { mac_id: macId },
+            select: { usu_id: true, cur_id: true },
+        });
+        if (!matricula) throw new NotFoundException('Matrícula não encontrada');
+        if (matricula.usu_id !== userId) {
+            throw new ForbiddenException('Matrícula de outro usuário');
         }
+        return matricula;
+    }
 
-
-        return this.recalcularProgresso(mac_id);
-
+    async recalcularProgressoDoUsuario(macId: number, userId: number) {
+        return this.prismaService.$transaction(async tx => {
+            await this.assertMatriculaOwner(tx, macId, userId);
+            await lockEnrollmentProgress(tx, macId);
+            return this.recalcularProgressoNaTransacao(tx, macId);
+        });
     }
 
 
@@ -142,9 +129,16 @@ export class MaterialService {
     async recalcularProgresso(
         mac_id: number,
     ) {
+        return this.prismaService.$transaction(async tx => {
+            await lockEnrollmentProgress(tx, mac_id);
+            return this.recalcularProgressoNaTransacao(tx, mac_id);
+        });
+    }
+
+    private async recalcularProgressoNaTransacao(tx: Prisma.TransactionClient, mac_id: number) {
 
         const matricula =
-            await this.prismaService.mac_matricula.findUnique({
+            await tx.mac_matricula.findUnique({
 
                 where: {
                     mac_id,
@@ -176,7 +170,7 @@ export class MaterialService {
          * Busca todos os módulos do curso
          */
         const modulos =
-            await this.prismaService.mod_modulo.findMany({
+            await tx.mod_modulo.findMany({
 
                 where: {
                     cur_id: matricula.cur_id,
@@ -205,7 +199,7 @@ export class MaterialService {
          * Materiais concluídos
          */
         const materiaisConcluidos =
-            await this.prismaService.pro_progresso.findMany({
+            await tx.pro_progresso.findMany({
 
                 where: {
                     mac_id,
@@ -230,7 +224,7 @@ export class MaterialService {
          * Avaliações aprovadas
          */
         const avaliacoesAprovadas =
-            await this.prismaService.ten_tentativa.findMany({
+            await tx.ten_tentativa.findMany({
 
                 where: {
 
@@ -346,7 +340,7 @@ export class MaterialService {
         /*
          * Atualiza matrícula
          */
-        await this.prismaService.mac_matricula.update({
+        await tx.mac_matricula.update({
 
             where: {
                 mac_id,
@@ -385,26 +379,16 @@ export class MaterialService {
         mac_id: number,
         mod_id: number,
     ) {
-
-        await this.prismaService.pro_progresso.deleteMany({
-
-            where: {
-
-                mac_id,
-
-                material: {
-
-                    mod_id,
-
+        return this.prismaService.$transaction(async tx => {
+            await lockEnrollmentProgress(tx, mac_id);
+            await tx.pro_progresso.deleteMany({
+                where: {
+                    mac_id,
+                    material: { mod_id },
                 },
-
-            },
-
+            });
+            return this.recalcularProgressoNaTransacao(tx, mac_id);
         });
-
-
-        return this.recalcularProgresso(mac_id);
-
     }
 
 }

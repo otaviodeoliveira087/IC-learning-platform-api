@@ -1,0 +1,50 @@
+name: Verify API
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: otavio_test
+          POSTGRES_PASSWORD: ephemeral-ci-only
+          POSTGRES_DB: otavio_dev
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - run: npm run build
+      - run: node test/security-check.mjs
+      - run: node test/assessment-timer-check.mjs
+      - run: node test/progress-concurrency-check.mjs
+      - run: node test/http-contract-check.mjs
+      - name: Apply migrations to the disposable database and run integration
+        env:
+          NODE_ENV: development
+          DATABASE_URL: postgresql://otavio_test:ephemeral-ci-only@127.0.0.1:55432/otavio_dev
+          DIRECT_URL: postgresql://otavio_test:ephemeral-ci-only@127.0.0.1:55432/otavio_dev
+          LOCAL_TEST_OUTPUT_DIR: ${{ runner.temp }}/otavio-integration
+        run: |
+          node node_modules/prisma/build/index.js migrate deploy
+          node test/run-local-integration.mjs

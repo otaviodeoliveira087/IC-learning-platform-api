@@ -26,18 +26,22 @@ export class AvaliacaoController {
 
     // CRIAR AVALIAÇÃO
     @Post('register')
+    @UseGuards(JwtAuthGuard)
     create(
-        @Body() dto: CreateAvaliacaoDto
+        @Body() dto: CreateAvaliacaoDto,
+        @Req() req: any,
     ) {
-        return this.service.createAvaliacao(dto);
+        return this.service.createAvaliacao(dto, req.user.usu_id, req.user.id_tipo_usuario);
     }
 
     // BUSCAR AVALIAÇÃO
     @Get(':id')
+    @UseGuards(JwtAuthGuard)
     findOne(
-        @Param('id', ParseIntPipe) id: number
+        @Param('id', ParseIntPipe) id: number,
+        @Req() req: any,
     ) {
-        return this.service.findAvaliacaoById(id);
+        return this.service.findAvaliacaoById(id, req.user.usu_id, req.user.id_tipo_usuario);
     }
 
     // INICIAR PROVA
@@ -63,8 +67,24 @@ export class AvaliacaoController {
         @Req() req: any,
     ) {
 
-        return this.service.buscarTentativa(id);
+        return this.service.buscarTentativa(id, req.user.usu_id);
 
+    }
+
+    @Post('tentativa/:id/abrir')
+    @UseGuards(JwtAuthGuard)
+    abrirTentativa(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+        return this.service.abrirTentativa(id, req.user.usu_id);
+    }
+
+    @Post('tentativa/:id/responder')
+    @UseGuards(JwtAuthGuard)
+    responderQuestao(
+        @Param('id', ParseIntPipe) id: number,
+        @Body() body: { que_id: number; alt_id: number },
+        @Req() req: any,
+    ) {
+        return this.service.responderQuestao(id, req.user.usu_id, body?.que_id, body?.alt_id);
     }
 
     @Get('tentativa/:id/qtd-tentativas')
@@ -86,7 +106,7 @@ export class AvaliacaoController {
         @Req() req: any,
     ) {
 
-        return this.service.buscarResultadoTentativa(id);
+        return this.service.buscarResultadoTentativa(id, req.user.usu_id);
 
     }
 
@@ -112,27 +132,15 @@ export class AvaliacaoController {
     @UseGuards(JwtAuthGuard)
     finalizar(
         @Param('id', ParseIntPipe) id: number,
-
-        @Body()
-        body: {
-            respostas: {
-                que_id: number;
-                alt_id: number;
-            }[];
-        },
-
         @Req() req: any,
     ) {
-
-        return this.service.finalizarTentativa(id, body.respostas);
+        return this.service.finalizarTentativa(id, req.user.usu_id);
 
     }
 
     @UseGuards(JwtAuthGuard)
     @Get("revisoes/professor")
     async buscarSolicitacoesProfessor(@Req() req: any) {
-
-        console.log("USUÁRIO AUTENTICADO:", req.user);
 
         const professorId = req.user.usu_id;
 
