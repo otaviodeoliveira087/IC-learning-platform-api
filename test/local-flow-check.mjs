@@ -1,9 +1,15 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import pg from 'pg';
-const base = 'http://127.0.0.1:3000';
+const base = process.env.LOCAL_TEST_API_URL || 'http://127.0.0.1:3000';
+const endpoint = new URL(base);
+if (endpoint.protocol !== 'http:' || endpoint.hostname !== '127.0.0.1' || endpoint.username || endpoint.password || endpoint.pathname !== '/') throw new Error('Loopback API only');
+const outputDirectory = process.env.LOCAL_TEST_OUTPUT_DIR || join(tmpdir(), 'otavio-integration');
+await mkdir(outputDirectory, { recursive: true });
 if (process.env.NODE_ENV !== 'development' || new URL(process.env.DATABASE_URL).pathname !== '/otavio_dev' || new URL(process.env.DATABASE_URL).hostname !== '127.0.0.1') throw new Error('Local database only');
 const accounts = JSON.parse(await readFile(process.env.LOCAL_ACCOUNTS_FILE, 'utf8'));
 const evidence = [];
@@ -143,5 +149,5 @@ try {
  await call('POST',`/avaliacao/${exam2.ava_id}/iniciar`,null,studentToken,400);
  console.log('PostgreSQL: concurrent starts/responses/finalizations/reviews, deadline, ownership, fourth attempt and mixed progress: OK');
 } finally { await db.end(); }
-await writeFile('D:/OTAVIO-local/logs/local-flow.json',JSON.stringify({createdAt:new Date(),courseId:course.cur_id,moduleId:module.mod_id,enrollmentId:enrollment.mac_id,attemptId:attempt.tentativaId,progress,result,requests:evidence},null,2));
+await writeFile(join(outputDirectory, 'local-flow.json'),JSON.stringify({createdAt:new Date(),courseId:course.cur_id,moduleId:module.mod_id,enrollmentId:enrollment.mac_id,attemptId:attempt.tentativaId,progress,result,requests:evidence},null,2));
 console.log(`Local flow passed: ${evidence.length} HTTP checks.`);

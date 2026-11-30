@@ -40,6 +40,25 @@ npx prisma migrate deploy
 
 O cadastro público cria alunos (tipo 3) e professores pendentes (tipo 2). Não existe fluxo público para criar o primeiro administrador (tipo 1). Confirme se a conta administradora já existe e está ativa antes dos testes de aprovação.
 
+## Teste integrado em um comando
+
+Apos build e migracoes no banco local, rode `node test/run-local-integration.mjs`.
+O comando prepara as contas, abre uma API em porta local temporaria, executa o
+percurso HTTP e as protecoes de migracao e encerra essa API mesmo se um teste
+falhar. Preserva os outros servidores locais. Cada execucao acrescenta dados
+ficticios ao banco escolhido; os arquivos desses testes apontam para a API
+temporaria, que para ao final. Use o curso demonstrativo para explorar a interface.
+
+`LOCAL_TEST_OUTPUT_DIR` controla relatorios, logs e arquivos de teste.
+`LOCAL_ACCOUNTS_FILE` permite reutilizar as contas locais; no GitHub, o comando
+cria contas proprias no diretorio temporario. `LOCAL_TEST_API_URL` permite que o
+script de percurso alcance a API temporaria, sempre em `http://127.0.0.1`.
+
+O workflow inicia um PostgreSQL 17 descartavel, aplica as 16 migracoes e chama
+essa mesma verificacao. A senha declarada ali pertence apenas ao banco descartavel
+do job. A configuracao segue o modelo de [servicos PostgreSQL do GitHub Actions](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers).
+Este workflow ampliado ainda precisa executar no GitHub depois do envio da branch.
+
 ## Protecoes das migracoes em desenvolvimento
 
 Com o PostgreSQL local ativo, `node test/local-migration-guards-check.mjs`
@@ -47,7 +66,8 @@ verifica cinco conflitos: perfis, tipos de material, matriculas duplicadas,
 tentativas abertas e revisoes ativas duplicadas. Cria tabelas temporarias,
 executa os SQLs reais e exige a interrupcao esperada sem alterar as linhas das
 fixtures. A transacao e revertida em cada caso; nao testa os dados do professor.
-Relatorio em `D:/OTAVIO-local/logs/migration-guards.json`.
+Relatorio `migration-guards.json` em `LOCAL_TEST_OUTPUT_DIR` ou na pasta
+`otavio-integration` dos temporarios.
 
 ## Verificações e entrega
 
@@ -69,8 +89,9 @@ Com API e PostgreSQL locais ativos, `node test/local-flow-check.mjs` testa login
 cadastro e aprovação de professor, proposta e aprovação de curso, uploads locais,
 matrícula, conclusões simultâneas e prova com retomada e resultado. Cria registros
 fictícios novos a cada execução. Não execute esse teste contra produção. O teste
-exige o ambiente local da instalação OTAVIO e salva o relatório em
-`D:/OTAVIO-local/logs/local-flow.json`. Ele valida armazenamento local, não S3.
+salva o relatorio em `LOCAL_TEST_OUTPUT_DIR` ou, sem essa variavel, na pasta
+`otavio-integration` dos temporarios. Na instalacao deste computador, os relatorios
+ficam em `D:/OTAVIO-local/logs`. Ele valida armazenamento local, nao S3.
 O percurso ampliado verifica concorrencia de inicio, respostas, finalizacao e
 revisoes; prazo vencido, limite de tres tentativas e quarta autorizada; e progresso
 com nova conclusao de material simultanea a finalizacao e recalculo. Para o caso

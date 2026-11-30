@@ -1,7 +1,9 @@
 import 'dotenv/config';
 import assert from 'node:assert/strict';
 import pg from 'pg';
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 const url = new URL(process.env.DIRECT_URL || '');
 if (process.env.NODE_ENV !== 'development' || url.hostname !== '127.0.0.1' || url.pathname !== '/otavio_dev') throw new Error('Local development database only');
 const cases = [
@@ -30,5 +32,7 @@ try {
   } finally {await db.query('ROLLBACK');}
  }
 } finally {await db.end();}
-await writeFile('D:/OTAVIO-local/logs/migration-guards.json',JSON.stringify(evidence,null,2));
+const outputDirectory = process.env.LOCAL_TEST_OUTPUT_DIR || join(tmpdir(), 'otavio-integration');
+await mkdir(outputDirectory, { recursive: true });
+await writeFile(join(outputDirectory, 'migration-guards.json'),JSON.stringify(evidence,null,2));
 console.log('PostgreSQL migration guards: '+evidence.length+' conflict scenarios stopped; fixture rows preserved.');
