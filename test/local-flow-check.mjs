@@ -2,6 +2,7 @@ import 'dotenv/config';
 import assert from 'node:assert/strict';
 import { readFile, writeFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
+import pg from 'pg';
 const base = 'http://127.0.0.1:3000';
 if (process.env.NODE_ENV !== 'development' || new URL(process.env.DATABASE_URL).pathname !== '/otavio_dev' || new URL(process.env.DATABASE_URL).hostname !== '127.0.0.1') throw new Error('Local database only');
 const accounts = JSON.parse(await readFile(process.env.LOCAL_ACCOUNTS_FILE, 'utf8'));
@@ -9,7 +10,8 @@ const evidence = [];
 async function call(method, path, body, token, expected = 200) {
  const response = await fetch(base + path, { method, headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) }, body: body ? (body instanceof FormData ? body : JSON.stringify(body)) : undefined });
  const text = await response.text(); let result; try { result = JSON.parse(text); } catch { result = text; }
- assert.equal(response.status, expected, `${method} ${path}: ${text}`);
+ if (Array.isArray(expected)) assert(expected.includes(response.status), `${method} ${path}: ${text}`);
+ else assert.equal(response.status, expected, `${method} ${path}: ${text}`);
  evidence.push({ method, path, status: response.status });
  return result;
 }
@@ -64,5 +66,75 @@ await call('POST',`/avaliacao/tentativa/${attempt.tentativaId}/finalizar`,null,s
 const result=await call('GET',`/avaliacao/resultado/${attempt.tentativaId}`,null,studentToken);
 assert.equal(result.nota,10); assert.equal(result.aprovado,true);
 console.log('Exam result:',JSON.stringify(result));
+// Exercise PostgreSQL locks, deadlines and review limits on this run's fixtures.
+const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
+await db.connect();
+try {
+ await call('GET',`/avaliacao/resultado/${attempt.tentativaId}`,null,tokens.aluno,403);
+ await call('GET',`/material/matricula/${enrollment.mac_id}`,null,tokens.aluno,403);
+ await call('POST',`/material/material/${materials[0].mat_id}/concluir`,{mac_id:enrollment.mac_id},tokens.aluno,403);
+ await call('POST','/modulo/register',{mod_titulo:'Forbidden',mod_descricao:'Forbidden',cur_id:course.cur_id},tokens.professor,403);
+ await call('POST',`/matricula`,{cur_id:course.cur_id},studentToken,400);
+ const module2=await call('POST','/modulo/register',{mod_titulo:'Retentativas',mod_descricao:'Teste de limites e concorrencia',cur_id:course.cur_id},teacherToken,201);
+ const exam2=await call('POST','/avaliacao/register',{ava_titulo:'Limites e prazo',ava_tipo:'PROVA',ava_tempo_limite:1,proctoring:false,mod_id:module2.mod_id,questoes:[{texto:'Escolha correto',alternativas:[{texto:'Certo',correta:true},{texto:'Errado',correta:false}]}]},teacherToken,201);
+ await call('POST',`/avaliacao/${exam2.ava_id}/iniciar`,null,tokens.aluno,403);
+ let lastAttempt;
+ for(let round=0;round<3;round++) {
+  const started=await Promise.all([1,2].map(()=>call('POST',`/avaliacao/${exam2.ava_id}/iniciar`,null,studentToken,201)));
+  assert.equal(started[0].tentativaId,started[1].tentativaId); lastAttempt=started[0].tentativaId;
+  assert.equal(Number((await db.query('SELECT count(*) FROM ten_tentativa WHERE ava_id=$1 AND ten_concluida=false',[exam2.ava_id])).rows[0].count),1);
+  await call('GET',`/avaliacao/resultado/${lastAttempt}`,null,studentToken,403);
+  const opened=await call('POST',`/avaliacao/tentativa/${lastAttempt}/abrir`,null,studentToken,201);
+  if(round===0) {
+   await call('POST',`/avaliacao/tentativa/${lastAttempt}/finalizar`,null,studentToken,400);
+   // Move only this fixture's deadline into the past; no wall-clock sleep required.
+   await db.query('UPDATE ten_tentativa SET ten_prazo_questao=$1 WHERE ten_id=$2',[new Date(Date.now()-2000),lastAttempt]);
+   const late=await call('POST',`/avaliacao/tentativa/${lastAttempt}/responder`,{que_id:opened.questao.que_id,alt_id:opened.questao.alternativa[0].alt_id},studentToken,201);
+   assert.equal(late.respostaAceita,false);assert.equal(late.prontaParaFinalizar,true);
+   assert.equal(Number((await db.query('SELECT count(*) FROM res_resposta WHERE ten_id=$1',[lastAttempt])).rows[0].count),0);
+  } else {
+   const wrong=opened.questao.alternativa.find(a=>a.alt_texto==='Errado');
+   const replies=await Promise.all([1,2].map(()=>call('POST',`/avaliacao/tentativa/${lastAttempt}/responder`,{que_id:opened.questao.que_id,alt_id:wrong.alt_id},studentToken,201)));
+   assert.equal(replies.filter(r=>r.respostaAceita).length,1);
+   assert.equal(Number((await db.query('SELECT count(*) FROM res_resposta WHERE ten_id=$1',[lastAttempt])).rows[0].count),1);
+  }
+  const finalized=await Promise.all([1,2].map(()=>call('POST',`/avaliacao/tentativa/${lastAttempt}/finalizar`,null,studentToken,[201,400])));
+  assert.equal(finalized.filter(r=>r.nota===0).length,1);
+  assert.equal((await call('GET',`/avaliacao/resultado/${lastAttempt}`,null,studentToken)).nota,0);
+  if(round===0) await call('POST',`/avaliacao/tentativas/${lastAttempt}/revisao`,{justificativa:'Antes do limite'},studentToken,400);
+ }
+ await call('POST',`/avaliacao/${exam2.ava_id}/iniciar`,null,studentToken,400);
+ const reviews=await Promise.all([1,2].map(()=>call('POST',`/avaliacao/tentativas/${lastAttempt}/revisao`,{justificativa:'Teste de nova tentativa'},studentToken,[201,400])));
+ const review=reviews.find(r=>r.rev_id);assert(review);
+ assert.equal(Number((await db.query('SELECT count(*) FROM rev_revisao_avaliacao WHERE ten_id=$1',[lastAttempt])).rows[0].count),1);
+ await call('POST',`/avaliacao/revisoes/${review.rev_id}/aprovar`,null,tokens.professor,400);
+ await call('POST',`/avaliacao/revisoes/${review.rev_id}/rejeitar`,null,teacherToken,201);
+ const resubmitted=await call('POST',`/avaliacao/tentativas/${lastAttempt}/revisao`,{justificativa:'Nova solicitacao fundamentada apos recusa'},studentToken,201);
+ const decisions=await Promise.all(['aprovar','rejeitar'].map(action=>call('POST',`/avaliacao/revisoes/${resubmitted.rev_id}/${action}`,null,teacherToken,[201,400])));
+ assert.equal(decisions.filter(r=>r.rev_id).length,1);
+ let resolved=(await db.query('SELECT rev_status FROM rev_revisao_avaliacao WHERE rev_id=$1',[resubmitted.rev_id])).rows[0];
+ if(resolved.rev_status==='REJEITADA') {
+  const renewed=await call('POST',`/avaliacao/tentativas/${lastAttempt}/revisao`,{justificativa:'Segunda solicitacao fundamentada'},studentToken,201);
+  await call('POST',`/avaliacao/revisoes/${renewed.rev_id}/aprovar`,null,teacherToken,201);
+ }
+ const fourth=await call('POST',`/avaliacao/${exam2.ava_id}/iniciar`,null,studentToken,201);
+ const fourthState=await call('POST',`/avaliacao/tentativa/${fourth.tentativaId}/abrir`,null,studentToken,201);
+ const right=fourthState.questao.alternativa.find(a=>a.alt_texto==='Certo');
+ await call('POST',`/avaliacao/tentativa/${fourth.tentativaId}/responder`,{que_id:fourthState.questao.que_id,alt_id:right.alt_id},studentToken,201);
+ const extraForm=new FormData(); for(const [k,v] of Object.entries({mat_titulo:'Material concorrente novo',mat_ordem:'3',mod_id:String(module.mod_id),tim_id:'2'}))extraForm.set(k,v);
+ extraForm.set('file',new Blob([pdf],{type:'application/pdf'}),'extra.pdf');
+ const extraMaterial=await call('POST','/material/register',extraForm,teacherToken,201);
+ const beforeMixed=await call('GET',`/material/matricula/${enrollment.mac_id}`,null,studentToken);assert.equal(beforeMixed.progresso,60);
+ const mixed=await Promise.all([
+  call('POST',`/avaliacao/tentativa/${fourth.tentativaId}/finalizar`,null,studentToken,201),
+  call('POST',`/material/material/${extraMaterial.mat_id}/concluir`,{mac_id:enrollment.mac_id},studentToken,201),
+  call('GET',`/material/matricula/${enrollment.mac_id}`,null,studentToken),
+ ]);
+ assert.equal(mixed[0].aprovado,true);
+ const finalProgress=(await db.query('SELECT mac_progresso FROM mac_matricula WHERE mac_id=$1',[enrollment.mac_id])).rows[0].mac_progresso;
+ assert.equal(finalProgress,100);
+ await call('POST',`/avaliacao/${exam2.ava_id}/iniciar`,null,studentToken,400);
+ console.log('PostgreSQL: concurrent starts/responses/finalizations/reviews, deadline, ownership, fourth attempt and mixed progress: OK');
+} finally { await db.end(); }
 await writeFile('D:/OTAVIO-local/logs/local-flow.json',JSON.stringify({createdAt:new Date(),courseId:course.cur_id,moduleId:module.mod_id,enrollmentId:enrollment.mac_id,attemptId:attempt.tentativaId,progress,result,requests:evidence},null,2));
 console.log(`Local flow passed: ${evidence.length} HTTP checks.`);

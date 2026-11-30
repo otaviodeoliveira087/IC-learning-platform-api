@@ -62,6 +62,11 @@ matrícula, conclusões simultâneas e prova com retomada e resultado. Cria regi
 fictícios novos a cada execução. Não execute esse teste contra produção. O teste
 exige o ambiente local da instalação OTAVIO e salva o relatório em
 `D:/OTAVIO-local/logs/local-flow.json`. Ele valida armazenamento local, não S3.
+O percurso ampliado verifica concorrencia de inicio, respostas, finalizacao e
+revisoes; prazo vencido, limite de tres tentativas e quarta autorizada; e progresso
+com nova conclusao de material simultanea a finalizacao e recalculo. Para o caso
+de prazo vencido, move apenas o prazo da tentativa ficticia no PostgreSQL para
+o passado. Nao altera o relogio do sistema nem dados de outros ambientes.
 
 ```powershell
 npm run build
