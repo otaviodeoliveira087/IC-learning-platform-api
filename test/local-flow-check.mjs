@@ -50,6 +50,13 @@ for(let i=1;i<=2;i++){
  const material=await call('POST','/material/register',materialForm,teacherToken,201);
  assert.deepEqual(new Uint8Array(await (await fetch(material.mat_url)).arrayBuffer()),pdf);materials.push(material);
 }
+const editorView=await call('GET',`/curso/${course.cur_id}`,null,teacherToken);
+assert.equal(editorView.podeEditar,true);assert(editorView.modulos[0].materais.every(m=>m.mat_url));
+const adminView=await call('GET',`/curso/${course.cur_id}`,null,tokens.admin);assert.equal(adminView.podeEditar,true);
+const otherTeacherView=await call('GET',`/curso/${course.cur_id}`,null,tokens.professor);
+assert.equal(otherTeacherView.podeEditar,false);assert(otherTeacherView.modulos[0].materais.every(m=>m.mat_url===null));
+const beforeEnrollment=await call('GET',`/curso/${course.cur_id}`,null,studentToken);
+assert.equal(beforeEnrollment.podeEditar,false);assert(beforeEnrollment.modulos[0].materais.every(m=>m.mat_url===null));
 const enrollment=await call('POST','/matricula',{cur_id:course.cur_id},studentToken,201);
 await Promise.all(materials.map(m=>call('POST',`/material/material/${m.mat_id}/concluir`,{mac_id:enrollment.mac_id},studentToken,201)));
 const progress=await call('GET',`/material/matricula/${enrollment.mac_id}`,null,studentToken);

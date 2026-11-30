@@ -40,6 +40,15 @@ npx prisma migrate deploy
 
 O cadastro público cria alunos (tipo 3) e professores pendentes (tipo 2). Não existe fluxo público para criar o primeiro administrador (tipo 1). Confirme se a conta administradora já existe e está ativa antes dos testes de aprovação.
 
+## Protecoes das migracoes em desenvolvimento
+
+Com o PostgreSQL local ativo, `node test/local-migration-guards-check.mjs`
+verifica cinco conflitos: perfis, tipos de material, matriculas duplicadas,
+tentativas abertas e revisoes ativas duplicadas. Cria tabelas temporarias,
+executa os SQLs reais e exige a interrupcao esperada sem alterar as linhas das
+fixtures. A transacao e revertida em cada caso; nao testa os dados do professor.
+Relatorio em `D:/OTAVIO-local/logs/migration-guards.json`.
+
 ## Verificações e entrega
 
 ### Desenvolvimento com banco e arquivos locais

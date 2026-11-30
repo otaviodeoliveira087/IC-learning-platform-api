@@ -126,6 +126,7 @@ export class CursoService {
 
         return {
             ...curso,
+            podeEditar,
             cur_conteudo_modulos: podeEditar ? curso.cur_conteudo_modulos : null,
             modulos: curso.modulos.map((modulo) => {
                 const materiais = modulo.materais.map((material) =>
