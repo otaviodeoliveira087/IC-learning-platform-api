@@ -164,3 +164,14 @@ O runner integrado também executa test/proposal-question-bank-check.mjs com
 PostgreSQL real: proposta sem anexos, preparação bloqueada antes da aprovação,
 publicação, quatro conjuntos disjuntos de cinco, retomada, concorrência, configuração
 8/2 e esgotamento sem apagar histórico. Relatório proposal-question-bank.json.
+
+Antes de migrar, a auditoria de leitura também apresenta questionBanks: tamanho
+de cada banco, quantidade por tentativa, conjuntos completos disponíveis e se
+atinge o mínimo de quatro tentativas. Em esquema antigo, estima a quantidade
+que a migração preservará (até cinco). studentAssessmentPairsLackingNextSet conta pares aluno/avaliação com
+histórico, menos de quatro tentativas concluídas, nenhuma aberta e questões
+inéditas insuficientes. Não representa autorização para a quarta tentativa.
+Se o esquema necessário faltar, retorna null, não zero. A auditoria usa uma
+transação somente de leitura com snapshot consistente; não amplia os bancos
+nem altera tentativas. O runner verifica esquemas atual/antigo e esses limites
+em tabelas temporárias, revertidas ao final.

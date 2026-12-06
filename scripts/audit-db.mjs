@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import pg from 'pg';
 import { readdir } from 'node:fs/promises';
+import { auditQuestionBanks } from './question-bank-audit.mjs';
 
 const connectionString = process.env.DIRECT_URL;
 if (!connectionString || connectionString.includes('[YOUR-PASSWORD]')) {
@@ -18,7 +19,7 @@ if (!connectionString || connectionString.includes('[YOUR-PASSWORD]')) {
   try {
     await client.connect();
     connected = true;
-    await client.query('BEGIN TRANSACTION READ ONLY');
+    await client.query('BEGIN TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY');
     transactionOpen = true;
 
     const tables = [
@@ -26,6 +27,7 @@ if (!connectionString || connectionString.includes('[YOUR-PASSWORD]')) {
       'usu_usuario', 'cur_curso', 'mod_modulo', 'mat_material',
       'mac_matricula', 'pro_progresso', 'ava_avaliacao', 'ten_tentativa',
       'rev_revisao_avaliacao',
+      'que_questao', 'ten_questao',
     ];
     const present = {};
     for (const table of tables) {
@@ -164,6 +166,7 @@ if (!connectionString || connectionString.includes('[YOUR-PASSWORD]')) {
       },
       activeAdmins,
       openAttempts,
+      questionBanks: await auditQuestionBanks(client, columns),
       duplicateGroups: {
         emails: duplicateEmails,
         enrollments: duplicateEnrollments,
