@@ -1,28 +1,16 @@
-import {
-    IsString,
-    IsOptional,
-} from 'class-validator';
+import { IsString, IsNotEmpty, MaxLength } from 'class-validator';
+import { Transform } from 'class-transformer';
 
 export class createCursoDto {
+    @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
     @IsString()
+    @IsNotEmpty()
+    @MaxLength(200)
     cur_titulo!: string;
 
+    @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
     @IsString()
+    @IsNotEmpty()
+    @MaxLength(5000)
     cur_descricao!: string;
-
-    @IsString()
-    cur_publico!: string;
-
-    @IsString()
-    cur_n_modulos!: string;
-
-    @IsString()
-    cur_conteudo_modulos!: string;
-
-    @IsOptional()
-    @IsString()
-    cur_carga_horaria_modulos?: string;
-
-    @IsString()
-    cur_forma_avaliacao!: string;
 }

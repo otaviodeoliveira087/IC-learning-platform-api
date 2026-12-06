@@ -37,6 +37,7 @@ model cur_curso {
   cur_descricao             String
   professor_id              Int
   cur_capa_url              String
+  cur_publicado             Boolean         @default(true)
   cur_status                CurStatus       @default(PENDENTE)
   cur_publico               String?
   cur_n_modulos             String?
@@ -98,6 +99,7 @@ model ava_avaliacao {
   ava_titulo       String
   ava_tipo         avaTipo
   ava_tempo_limite Int
+  ava_questoes_por_tentativa Int @default(5)
   proctoring       Boolean
 
   mod_id Int @unique
@@ -136,6 +138,8 @@ model ten_tentativa {
   ten_concluida      Boolean  @default(false)
   ten_dataInicio     DateTime @default(now())
   ten_dataFim        DateTime
+  ten_questao_atual   Int      @default(0)
+  ten_prazo_questao  DateTime?
   ava_id             Int
   usu_id             Int
 
@@ -177,6 +181,8 @@ model mac_matricula {
   cur_curso     cur_curso       @relation(fields: [cur_id], references: [cur_id])
   usu_usuario   usu_usuario     @relation(fields: [usu_id], references: [usu_id])
   pro_progresso pro_progresso[]
+
+  @@unique([usu_id, cur_id])
 }
 
 model rev_revisao_avaliacao {

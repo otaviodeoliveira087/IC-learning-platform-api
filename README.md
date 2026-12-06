@@ -1,98 +1,177 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# IC Learning Platform — API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API NestJS com Prisma e PostgreSQL. O frontend fica no repositório `IC-learning-platform-front`. O estado da implantação e as decisões pendentes estão no `PLANO-EXECUCAO.md` da pasta OTAVIO.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Ambiente local
 
-## Description
+Use Node 22 e npm. Crie `.env` a partir de `.env.example` e preencha as variáveis com valores do ambiente escolhido. Não envie senhas, tokens nem `.env` ao Git.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+| Variável | Uso |
+| --- | --- |
+| `DATABASE_URL` | Conexão da API ao PostgreSQL. No Supabase informado, é o pooler de transações (porta 6543). |
+| `DIRECT_URL` | Conexão dos comandos Prisma. No Supabase informado, é o pooler de sessões (porta 5432). |
+| `JWT_SECRET` | Assinatura dos tokens de login; precisa ser definido antes de iniciar. |
+| `AWS_REGION`, `AWS_BUCKET_NAME`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Envio de capas, currículos e materiais ao S3. |
+| `PORT` | Porta HTTP; padrão local 3000, definida automaticamente pelo Cloud Run. |
 
-## Project setup
-
-```bash
-$ npm install
+```powershell
+Copy-Item .env.example .env
+npm ci
+npm run build
+npm run start:dev
 ```
 
-## Compile and run the project
+A API consulta o banco na inicialização. Se `DATABASE_URL` estiver ausente ou inacessível, ela não inicia. Uma resposta HTTP da raiz não substitui o teste de uma rota que consulta o banco, como `GET /curso/all`.
 
-```bash
-# development
-$ npm run start
+## Banco e migrações
 
-# watch mode
-$ npm run start:dev
+Antes de aplicar migrações, confirme o projeto Supabase de destino, o estado de `_prisma_migrations`, os tipos de usuário e material e a existência de usuários, cursos, progresso, avaliações e tentativas. Se houver dados, obtenha backup e revise as migrações antigas que exigem colunas novas ou removem colunas. A auditoria por arquivo está em `PLANO-EXECUCAO.md` na pasta OTAVIO. A migração `20261122221000_seed_lookup_tables` interrompe em caso de conflito de IDs ou nomes; a `20261124225800_unique_enrollment` interrompe se já houver matrículas duplicadas. Nenhuma delas corrige dados automaticamente.
 
-# production mode
-$ npm run start:prod
+Com `DIRECT_URL` configurada para o banco confirmado, execute `node scripts/audit-db.mjs` antes de migrar. O script abre uma transação somente para leitura e mostra tabelas, contagens, perfis, tipos de material, duplicatas e migrações pendentes, sem imprimir a URL ou a senha. Em esquemas antigos, `legacyDataMapping` conta progressos sem matrícula correspondente ou com mais de uma matrícula possível, progressos duplicados por usuário e material, avaliações sem módulo ou com mais de um módulo possível e cursos com avaliações repetidas. Um valor `null` significa que o esquema correspondente não foi encontrado, não que a contagem seja zero. Resolva esses casos antes de migrar; o relatório não decide qual vínculo é correto. Guarde o relatório fora do Git se o nome do banco ou a estrutura forem sensíveis. Ele não faz backup nem altera o banco.
+
+A migração `20261125010000_server_assessment_timer` interrompe a execução se houver tentativas de prova abertas. Confira esse total no relatório, combine como concluir ou preservar cada tentativa com o responsável pelo banco e obtenha backup antes de aplicar a migração. Ela acrescenta o prazo e a posição atual da prova e impede duas tentativas abertas do mesmo usuário na mesma avaliação.
+
+Somente depois dessa conferência e da validação em uma base descartável, aplique as pendências no banco escolhido:
+
+```powershell
+npx prisma migrate status
+npx prisma migrate deploy
 ```
 
-## Run tests
+O cadastro público cria alunos (tipo 3) e professores pendentes (tipo 2). Não existe fluxo público para criar o primeiro administrador (tipo 1). Confirme se a conta administradora já existe e está ativa antes dos testes de aprovação.
 
-```bash
-# unit tests
-$ npm run test
+## Progresso depois de alterar o conteudo
 
-# e2e tests
-$ npm run test:e2e
+A consulta da matricula e a area do aluno recalculam o progresso com os materiais
+e avaliacoes atuais antes de responder. Adicionar uma atividade pode reduzir um
+percentual antes completo. A consulta usa a mesma trava por matricula das conclusoes
+e provas, preserva as conclusoes existentes e atualiza o percentual salvo.
+O teste integrado cobre a inclusao de nova avaliacao e novo material apos conclusoes.
 
-# test coverage
-$ npm run test:cov
+## Teste integrado em um comando
+
+Apos build e migracoes no banco local, rode `node test/run-local-integration.mjs`.
+O comando prepara as contas, abre uma API em porta local temporaria, executa o
+percurso HTTP e as protecoes de migracao e encerra essa API mesmo se um teste
+falhar. Preserva os outros servidores locais. Cada execucao acrescenta dados
+ficticios ao banco escolhido; os arquivos desses testes apontam para a API
+temporaria, que para ao final. Use o curso demonstrativo para explorar a interface.
+
+`LOCAL_TEST_OUTPUT_DIR` controla relatorios, logs e arquivos de teste.
+`LOCAL_ACCOUNTS_FILE` permite reutilizar as contas locais; no GitHub, o comando
+cria contas proprias no diretorio temporario. `LOCAL_TEST_API_URL` permite que o
+script de percurso alcance a API temporaria, sempre em `http://127.0.0.1`.
+
+O workflow inicia um PostgreSQL 17 descartavel, aplica as 17 migracoes e chama
+essa mesma verificacao. A senha declarada ali pertence apenas ao banco descartavel
+do job. A configuracao segue o modelo de [servicos PostgreSQL do GitHub Actions](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers).
+A execução no GitHub deve corresponder ao commit enviado; resultados anteriores não validam uma revisão nova.
+
+## Falha e recuperacao de upload
+
+O comando integrado tambem executa `test/local-upload-recovery-check.mjs`.
+Ele inicia uma API temporaria com destino local invalido, exige HTTP 503 com
+mensagem em portugues e confirma que nenhum material foi criado. Depois inicia
+uma API com armazenamento valido e repete o envio: exige um unico registro e
+bytes identicos na leitura do arquivo. As duas APIs encerram no finally.
+O teste verifica tambem a traducao de erro do cliente S3 com uma falha simulada,
+sem conexao AWS. O S3 real ainda exige validacao no ambiente oficial.
+
+## Protecoes das migracoes em desenvolvimento
+
+Com o PostgreSQL local ativo, `node test/local-migration-guards-check.mjs`
+verifica cinco conflitos: perfis, tipos de material, matriculas duplicadas,
+tentativas abertas e revisoes ativas duplicadas. Cria tabelas temporarias,
+executa os SQLs reais e exige a interrupcao esperada sem alterar as linhas das
+fixtures. A transacao e revertida em cada caso; nao testa os dados do professor.
+Relatorio `migration-guards.json` em `LOCAL_TEST_OUTPUT_DIR` ou na pasta
+`otavio-integration` dos temporarios.
+
+## Verificações e entrega
+
+### Desenvolvimento com banco e arquivos locais
+
+Use um PostgreSQL separado para testes. O modo `STORAGE_DRIVER=local` exige
+`NODE_ENV=development`, `LOCAL_UPLOAD_DIR` e `LOCAL_UPLOAD_URL` com host
+`http://127.0.0.1`. Nesse modo a API escuta somente em `127.0.0.1` e publica os
+arquivos de teste em `/local-files`. Use apenas dados fictícios: quem usa esse
+computador pode abrir as URLs locais. O padrão continua sendo S3.
+
+Depois de aplicar as migrações em um banco local vazio chamado `otavio_dev`,
+defina `LOCAL_ACCOUNTS_FILE` fora do repositório e rode `node scripts/seed-local.mjs`.
+O script só aceita o banco `otavio_dev` em `127.0.0.1` e modo development. Cria
+administrador, professor e aluno com senhas aleatórias salvas no arquivo indicado;
+uma nova execução preserva as contas existentes.
+
+Com API e PostgreSQL locais ativos, `node test/local-flow-check.mjs` testa login,
+cadastro e aprovação de professor, proposta e aprovação de curso, uploads locais,
+matrícula, conclusões simultâneas e prova com retomada e resultado. Cria registros
+fictícios novos a cada execução. Não execute esse teste contra produção. O teste
+salva o relatorio em `LOCAL_TEST_OUTPUT_DIR` ou, sem essa variavel, na pasta
+`otavio-integration` dos temporarios. Na instalacao deste computador, os relatorios
+ficam em `D:/OTAVIO-local/logs`. Ele valida armazenamento local, nao S3.
+O percurso ampliado verifica concorrencia de inicio, respostas, finalizacao e
+revisoes; prazo vencido, limite de tres tentativas e quarta autorizada; e progresso
+com nova conclusao de material simultanea a finalizacao e recalculo. Para o caso
+de prazo vencido, move apenas o prazo da tentativa ficticia no PostgreSQL para
+o passado. Nao altera o relogio do sistema nem dados de outros ambientes.
+
+```powershell
+npm run build
+npx tsc -p tsconfig.build.json --noEmit
+node test/security-check.mjs
+node test/assessment-timer-check.mjs
+node test/progress-concurrency-check.mjs
+node test/http-contract-check.mjs
 ```
 
-## Deployment
+Os scripts verificam regras pontuais sem banco. O teste de progresso simula a fila de uma trava por matrícula e intercala conclusões de material, recálculo e finalização de prova. Ele não comprova a execução da trava SQL. O teste HTTP inicia o AppModule real em uma porta local temporária, conserva JWT, guards, rotas e validação, substitui apenas o Prisma por consultas previstas e bloqueia envios ao S3. Ele verifica acesso sem token, permissões vindas do banco, usuário inativo, token vencido, IDs inválidos, cadastro com campo indevido, proposta sem arquivos e multipart sem conteúdo; não testa login por senha, persistência, migrações ou upload real.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+Repita a concorrência com PostgreSQL antes de publicar e valide os uploads com S3. Prepare uma branch, revise o diff e envie ao GitHub. O professor publica a revisão aprovada no Cloud Run e informa a URL e a revisão implantada. Verifique `GET /curso/all` como JSON e percorra os fluxos de cadastro, aprovação, curso, matrícula, material e avaliação antes de considerar a entrega concluída.
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
-```
+## Proposta, preparação e publicação
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+A proposta em POST /curso/register recebe JSON com cur_titulo e cur_descricao.
+A API rejeita anexos nesta etapa. A proposta nasce PENDENTE e cur_publicado=false.
+Após aprovação, o responsável pode criar módulos, materiais e avaliações e enviar
+a capa em PATCH /curso/:id/capa (JPG/PNG/WebP, até 5 MB). PATCH /curso/:id/publicar
+exige aprovação, capa e pelo menos um material em um módulo. Catálogo, busca pública,
+visualização por alunos e matrícula excluem cursos ainda em preparação.
+Cursos legados conservam o estado de publicação na migração aditiva.
 
-## Resources
+## Banco de questões sem repetição
 
-Check out a few resources that may come in handy when working with NestJS:
+ava_questoes_por_tentativa define quantas questões entram em cada prova (1 a 100,
+padrão 5). Um banco novo deve conter pelo menos quatro vezes essa quantidade
+e no máximo 400 questões, sem enunciados repetidos após normalização de espaços e
+maiúsculas. Exemplo: 20 questões para quatro conjuntos de 5; também aceita 8/2.
+A quarta tentativa continua dependendo da autorização já existente.
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+A seleção Fisher–Yates usa apenas questões ainda não atribuídas ao aluno nessa
+avaliação. O servidor mantém a trava por aluno/avaliação e persiste os vínculos:
+retomada e chamadas simultâneas reutilizam a tentativa. O prazo continua no servidor.
+Não se reciclam perguntas quando o banco acaba; a API retorna erro explícito,
+preservando histórico. Bancos legados pequenos podem exigir ampliação antes de
+outra tentativa. Esta entrega não inclui um editor para ampliar bancos existentes;
+o responsável deverá definir a atualização desses bancos antes da publicação oficial.
 
-## Support
+A migração 20261205010000_proposal_and_question_bank acrescenta campos sem apagar
+conteúdo ou tentativas. Antes de aplicar no banco oficial, identificar o destino,
+obter backup e verificar o tamanho dos bancos existentes. Não executar reset.
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+O runner integrado também executa test/proposal-question-bank-check.mjs com
+PostgreSQL real: proposta sem anexos, preparação bloqueada antes da aprovação,
+publicação, quatro conjuntos disjuntos de cinco, retomada, concorrência, configuração
+8/2 e esgotamento sem apagar histórico. Relatório proposal-question-bank.json.
 
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Antes de migrar, a auditoria de leitura também apresenta questionBanks: tamanho
+de cada banco, quantidade por tentativa, conjuntos completos disponíveis e se
+atinge o mínimo de quatro tentativas. Em esquema antigo, estima a quantidade
+que a migração preservará (até cinco). studentAssessmentPairsLackingNextSet conta pares aluno/avaliação com
+histórico, menos de quatro tentativas concluídas, nenhuma aberta e questões
+inéditas insuficientes. Não representa autorização para a quarta tentativa.
+Se o esquema necessário faltar, retorna null, não zero. A auditoria usa uma
+transação somente de leitura com snapshot consistente; não amplia os bancos
+nem altera tentativas. O runner verifica esquemas atual/antigo e esses limites
+em tabelas temporárias, revertidas ao final.
