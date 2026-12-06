@@ -37,6 +37,7 @@ model cur_curso {
   cur_descricao             String
   professor_id              Int
   cur_capa_url              String
+  cur_publicado             Boolean         @default(true)
   cur_status                CurStatus       @default(PENDENTE)
   cur_publico               String?
   cur_n_modulos             String?
@@ -98,6 +99,7 @@ model ava_avaliacao {
   ava_titulo       String
   ava_tipo         avaTipo
   ava_tempo_limite Int
+  ava_questoes_por_tentativa Int @default(5)
   proctoring       Boolean
 
   mod_id Int @unique

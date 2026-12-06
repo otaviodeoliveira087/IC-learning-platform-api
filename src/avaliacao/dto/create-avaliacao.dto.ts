@@ -7,7 +7,10 @@ import {
     IsArray,
     ValidateNested,
     Min,
+    Max,
+    IsOptional,
     ArrayMinSize,
+    ArrayMaxSize,
     IsNotEmpty,
 } from 'class-validator';
 
@@ -40,6 +43,12 @@ export class CreateQuestaoDto {
 
 export class CreateAvaliacaoDto {
 
+    @IsOptional()
+    @IsInt()
+    @Min(1)
+    @Max(100)
+    ava_questoes_por_tentativa?: number;
+
     @IsString()
     @IsNotEmpty()
     ava_titulo!: string;
@@ -60,6 +69,7 @@ export class CreateAvaliacaoDto {
 
     @IsArray()
     @ArrayMinSize(1)
+    @ArrayMaxSize(400)
     @ValidateNested({ each: true })
     @Type(() => CreateQuestaoDto)
     questoes!: CreateQuestaoDto[];

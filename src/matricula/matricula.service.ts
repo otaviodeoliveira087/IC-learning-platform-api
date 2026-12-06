@@ -21,10 +21,10 @@ export class MatriculaService {
 
         const curso = await this.prismaService.cur_curso.findUnique({
             where: { cur_id: data.cur_id },
-            select: { cur_status: true },
+            select: { cur_status: true, cur_publicado: true },
         });
         if (!curso) throw new NotFoundException('Curso não encontrado');
-        if (curso.cur_status !== 'ATIVO') {
+        if (curso.cur_status !== 'ATIVO' || !curso.cur_publicado) {
             throw new BadRequestException('Este curso não aceita matrículas');
         }
 

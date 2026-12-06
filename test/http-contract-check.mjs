@@ -24,6 +24,13 @@ function unexpectedCall(label) {
   throw new Error(`Acesso externo ou consulta não prevista: ${label}`);
 }
 const knownModels = {
+  cur_curso: { create: async query => {
+    queries.push('cur_curso.create');
+    assert.equal(query.data.professor_id, 8);
+    assert.equal(query.data.cur_publicado, false);
+    assert.equal(query.data.cur_capa_url, '');
+    return { cur_id: 1, ...query.data };
+  } },
   usu_usuario: { findUnique: async query => {
     queries.push('usu_usuario.findUnique');
     assert.deepEqual(Object.keys(query.where), ['usu_id']);
@@ -125,16 +132,13 @@ try {
     token: jwt.sign({ usu_id: 7 }, { expiresIn: -1 }),
   });
   assert.equal(queries.length, beforeExpired, 'Token vencido deve falhar antes de consultar o banco');
-  const course = { cur_titulo: 'Curso de teste', cur_descricao: 'Descrição',
-    cur_publico: 'Estudantes', cur_n_modulos: '2', cur_forma_avaliacao: 'Quiz' };
-  const missingFiles = await request('POST', '/curso/register', 400, { token: teacher, body: course });
-  assert.equal(missingFiles.message, 'A capa é obrigatória');
-  const onlyCover = new FormData();
-  for (const [key, value] of Object.entries(course)) onlyCover.append(key, value);
-  onlyCover.append('file', new Blob(['imagem-de-teste'], { type: 'image/png' }), 'capa.png');
-  const missingContent = await request('POST', '/curso/register', 400,
-    { token: teacher, body: onlyCover });
-  assert.equal(missingContent.message, 'O conteúdo do módulo é obrigatório');
+  const course = { cur_titulo: 'Curso de teste', cur_descricao: 'Resumo da proposta' };
+  const proposal = await request('POST', '/curso/register', 201, { token: teacher, body: course });
+  assert.equal(proposal.cur_status, 'PENDENTE');
+  const withFile = new FormData();
+  for (const [key, value] of Object.entries(course)) withFile.append(key, value);
+  withFile.append('file', new Blob(['imagem-de-teste'], { type: 'image/png' }), 'capa.png');
+  await request('POST', '/curso/register', 400, { token: teacher, body: withFile });
   for (const path of ['/curso/abc', '/modulo/curso/abc', '/avaliacao/abc',
     '/avaliacao/tentativa/abc', '/avaliacao/resultado/abc', '/matricula/usuario/7/curso/abc']) {
     const invalidId = await request('GET', path, 400, { token: student });

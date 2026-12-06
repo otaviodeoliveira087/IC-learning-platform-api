@@ -41,13 +41,12 @@ const teacher=await call('POST','/usuario/register-professor',form,null,201);
 await login(teacher.usu_email,password,401);
 await call('PATCH',`/usuario/aprovar/${teacher.usu_id}`,null,tokens.admin);
 const teacherToken=(await login(teacher.usu_email,password)).access_token;
-const courseForm=new FormData();
-for(const [k,v] of Object.entries({cur_titulo:'Curso local '+suffix,cur_descricao:'Curso para testes com banco e arquivos locais',cur_publico:'Estudantes',cur_n_modulos:'1',cur_forma_avaliacao:'Prova',cur_carga_horaria_modulos:'1'}))courseForm.set(k,v);
-courseForm.set('file',new Blob([png],{type:'image/png'}),'capa.png');courseForm.set('conteudoModulo',new Blob([pdf],{type:'application/pdf'}),'plano.pdf');
-const course=await call('POST','/curso/register',courseForm,teacherToken,201);
+const course=await call('POST','/curso/register',{cur_titulo:'Curso local '+suffix,cur_descricao:'Resumo de proposta para teste local'},teacherToken,201);
 await call('PATCH',`/curso/aprovar/${course.cur_id}`,null,tokens.admin);
-const catalog=await call('GET','/curso/all');assert(catalog.some(c=>c.cur_id===course.cur_id));
-assert.equal((await fetch(course.cur_capa_url)).status,200);
+const catalog=await call('GET','/curso/all');assert(!catalog.some(c=>c.cur_id===course.cur_id));
+const cover=new FormData();cover.set('file',new Blob([png],{type:'image/png'}),'capa.png');
+const prepared=await call('PATCH',`/curso/${course.cur_id}/capa`,cover,teacherToken);
+assert.equal((await fetch(prepared.cur_capa_url)).status,200);
 const module=await call('POST','/modulo/register',{mod_titulo:'Modulo de teste',mod_descricao:'Primeiro modulo',cur_id:course.cur_id},teacherToken,201);
 const materials=[];
 for(let i=1;i<=2;i++){
@@ -56,6 +55,7 @@ for(let i=1;i<=2;i++){
  const material=await call('POST','/material/register',materialForm,teacherToken,201);
  assert.deepEqual(new Uint8Array(await (await fetch(material.mat_url)).arrayBuffer()),pdf);materials.push(material);
 }
+await call('PATCH',`/curso/${course.cur_id}/publicar`,null,teacherToken);
 const editorView=await call('GET',`/curso/${course.cur_id}`,null,teacherToken);
 assert.equal(editorView.podeEditar,true);assert(editorView.modulos[0].materais.every(m=>m.mat_url));
 const adminView=await call('GET',`/curso/${course.cur_id}`,null,tokens.admin);assert.equal(adminView.podeEditar,true);
@@ -68,7 +68,7 @@ await Promise.all(materials.map(m=>call('POST',`/material/material/${m.mat_id}/c
 const progress=await call('GET',`/material/matricula/${enrollment.mac_id}`,null,studentToken);
 assert.equal(progress.progresso,100); assert.equal(progress.itensConcluidos,2);
 console.log('Progress after concurrent completion:',JSON.stringify(progress));
-const exam=await call('POST','/avaliacao/register',{ava_titulo:'Prova local',ava_tipo:'PROVA',ava_tempo_limite:2,proctoring:false,mod_id:module.mod_id,questoes:[{texto:'Quanto e 1 + 1?',alternativas:[{texto:'2',correta:true},{texto:'3',correta:false}]}]},teacherToken,201);
+const exam=await call('POST','/avaliacao/register',{ava_titulo:'Prova local',ava_tipo:'PROVA',ava_tempo_limite:2,proctoring:false,mod_id:module.mod_id,ava_questoes_por_tentativa:1,questoes:Array.from({length:4},(_,i)=>({texto:'Quanto e 1 + 1? Item '+i,alternativas:[{texto:'2',correta:true},{texto:'3',correta:false}]}))},teacherToken,201);
 const progressAfterExam=await call('GET',`/matricula/usuario/${student.usu_id}/curso/${course.cur_id}`,null,studentToken);
 assert.equal(progressAfterExam.progresso,66.67,'New assessment must reduce cached completion');
 const areaAfterExam=await call('GET','/area-candidato/me',null,studentToken);
@@ -93,7 +93,7 @@ try {
  await call('POST','/modulo/register',{mod_titulo:'Forbidden',mod_descricao:'Forbidden',cur_id:course.cur_id},tokens.professor,403);
  await call('POST',`/matricula`,{cur_id:course.cur_id},studentToken,400);
  const module2=await call('POST','/modulo/register',{mod_titulo:'Retentativas',mod_descricao:'Teste de limites e concorrencia',cur_id:course.cur_id},teacherToken,201);
- const exam2=await call('POST','/avaliacao/register',{ava_titulo:'Limites e prazo',ava_tipo:'PROVA',ava_tempo_limite:1,proctoring:false,mod_id:module2.mod_id,questoes:[{texto:'Escolha correto',alternativas:[{texto:'Certo',correta:true},{texto:'Errado',correta:false}]}]},teacherToken,201);
+ const exam2=await call('POST','/avaliacao/register',{ava_titulo:'Limites e prazo',ava_tipo:'PROVA',ava_tempo_limite:1,proctoring:false,mod_id:module2.mod_id,ava_questoes_por_tentativa:1,questoes:Array.from({length:4},(_,i)=>({texto:'Escolha correto, item '+i,alternativas:[{texto:'Certo',correta:true},{texto:'Errado',correta:false}]}))},teacherToken,201);
  await call('POST',`/avaliacao/${exam2.ava_id}/iniciar`,null,tokens.aluno,403);
  let lastAttempt;
  for(let round=0;round<3;round++) {

@@ -16,7 +16,7 @@ import { UsuarioService } from '../dist/src/usuario/usuario.service.js';
 
 const prisma = {
   cur_curso: {
-    findUnique: async () => ({ professor_id: 7 }),
+    findUnique: async () => ({ professor_id: 7, cur_status: 'ATIVO' }),
   },
 };
 await assert.doesNotReject(assertCourseEditor(prisma, 1, 7, 2));
@@ -74,7 +74,6 @@ await assert.rejects(registrationPipe.transform({ ...materialFormBody, mod_id: '
   { type: 'body', metatype: CreateMaterialDto }), { status: 400 });
 const courseFormBody = {
   cur_titulo: 'Curso de teste', cur_descricao: 'Descrição de teste',
-  cur_publico: 'Estudantes', cur_n_modulos: '2', cur_forma_avaliacao: 'Quiz',
 };
 await assert.doesNotReject(registrationPipe.transform(courseFormBody,
   { type: 'body', metatype: createCursoDto }));
@@ -151,7 +150,7 @@ await assert.rejects(assessment.createAvaliacao({
 let assessmentErrorCode = 'P2002';
 const duplicateAssessment = new AvaliacaoService({
   mod_modulo: { findUnique: async () => ({ cur_id: 1 }) },
-  cur_curso: { findUnique: async () => ({ professor_id: 7 }) },
+  cur_curso: { findUnique: async () => ({ professor_id: 7, cur_status: 'ATIVO' }) },
   $transaction: async callback => callback({
     ava_avaliacao: {
       findUnique: async () => null,
@@ -169,6 +168,8 @@ const validAssessment = {
     { texto: 'A', correta: true }, { texto: 'B', correta: false },
   ] }],
 };
+validAssessment.ava_questoes_por_tentativa = 1;
+validAssessment.questoes = Array.from({ length: 4 }, (_, i) => ({ ...validAssessment.questoes[0], texto: 'Questao ' + i }));
 await assert.rejects(duplicateAssessment.createAvaliacao(validAssessment, 7, 2), { status: 400 });
 assessmentErrorCode = 'P2024';
 await assert.rejects(duplicateAssessment.createAvaliacao(validAssessment, 7, 2), { code: 'P2024' });
@@ -197,7 +198,7 @@ let createdAttempts = 0;
 const startTx = {
   $queryRaw: async () => [],
   ava_avaliacao: { findUnique: async () => ({
-    ava_titulo: 'Prova', ava_tempo_limite: 2,
+    ava_titulo: 'Prova', ava_tempo_limite: 2, ava_questoes_por_tentativa: 1,
     modulo: { mod_id: 1, mod_titulo: 'Módulo', cur_curso: { cur_id: 1 } },
     questoes: [{ que_id: 11, alternativa: [] }],
   }) },
@@ -208,7 +209,7 @@ const startTx = {
     create: async () => { createdAttempts++; return { ten_id: 56 }; },
   },
   rev_revisao_avaliacao: { findFirst: async () => approvedReview },
-  ten_questao: { createMany: async () => ({ count: 1 }) },
+  ten_questao: { findMany: async () => [], createMany: async () => ({ count: 1 }) },
 };
 const startPrisma = {
   $transaction: async (callback) => callback(startTx),
@@ -339,7 +340,7 @@ await assert.rejects(concurrentProgress.concluirMaterial(1, 1, 7), { code: 'P200
 const course = {
   cur_id: 1,
   professor_id: 7,
-  cur_status: 'ATIVO',
+  cur_status: 'ATIVO', cur_publicado: true,
   cur_conteudo_modulos: 'https://example.test/proposta.pdf',
   modulos: [{ materais: [{ mat_id: 1, mat_url: 'https://example.test/material.pdf' }], avaliacao: null }],
 };
@@ -379,6 +380,7 @@ const courseDecisions = new CursoService({
       assert.equal(where.cur_status, 'PENDENTE');
       if (where.cur_id !== 1 || decisionStatus !== 'PENDENTE') return { count: 0 };
       decisionStatus = data.cur_status;
+      assert.equal(data.cur_publicado, false);
       return { count: 1 };
     },
     findUnique: async ({ where }) => where.cur_id === 1
@@ -395,7 +397,7 @@ await assert.rejects(courseDecisions.rejeitarCurso(1), { status: 400 });
 await assert.rejects(courseDecisions.aprovarCurso(2), { status: 404 });
 
 const enrollments = new MatriculaService({
-  cur_curso: { findUnique: async () => ({ cur_status: course.cur_status }) },
+  cur_curso: { findUnique: async () => ({ cur_status: course.cur_status, cur_publicado: true }) },
   mac_matricula: {
     findFirst: async () => null,
     create: async () => ({ mac_id: 2 }),
@@ -405,7 +407,7 @@ await assert.rejects(enrollments.createMatricula({ cur_id: 1, usu_id: 9 }), { st
 course.cur_status = 'ATIVO';
 assert.equal((await enrollments.createMatricula({ cur_id: 1, usu_id: 9 })).mac_id, 2);
 const concurrentEnrollments = new MatriculaService({
-  cur_curso: { findUnique: async () => ({ cur_status: 'ATIVO' }) },
+  cur_curso: { findUnique: async () => ({ cur_status: 'ATIVO', cur_publicado: true }) },
   mac_matricula: {
     findFirst: async () => null,
     create: async () => {

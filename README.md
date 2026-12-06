@@ -62,10 +62,10 @@ temporaria, que para ao final. Use o curso demonstrativo para explorar a interfa
 cria contas proprias no diretorio temporario. `LOCAL_TEST_API_URL` permite que o
 script de percurso alcance a API temporaria, sempre em `http://127.0.0.1`.
 
-O workflow inicia um PostgreSQL 17 descartavel, aplica as 16 migracoes e chama
+O workflow inicia um PostgreSQL 17 descartavel, aplica as 17 migracoes e chama
 essa mesma verificacao. A senha declarada ali pertence apenas ao banco descartavel
 do job. A configuracao segue o modelo de [servicos PostgreSQL do GitHub Actions](https://docs.github.com/en/actions/tutorials/use-containerized-services/create-postgresql-service-containers).
-Este workflow ampliado ainda precisa executar no GitHub depois do envio da branch.
+A execução no GitHub deve corresponder ao commit enviado; resultados anteriores não validam uma revisão nova.
 
 ## Falha e recuperacao de upload
 
@@ -128,3 +128,39 @@ node test/http-contract-check.mjs
 Os scripts verificam regras pontuais sem banco. O teste de progresso simula a fila de uma trava por matrícula e intercala conclusões de material, recálculo e finalização de prova. Ele não comprova a execução da trava SQL. O teste HTTP inicia o AppModule real em uma porta local temporária, conserva JWT, guards, rotas e validação, substitui apenas o Prisma por consultas previstas e bloqueia envios ao S3. Ele verifica acesso sem token, permissões vindas do banco, usuário inativo, token vencido, IDs inválidos, cadastro com campo indevido, proposta sem arquivos e multipart sem conteúdo; não testa login por senha, persistência, migrações ou upload real.
 
 Repita a concorrência com PostgreSQL antes de publicar e valide os uploads com S3. Prepare uma branch, revise o diff e envie ao GitHub. O professor publica a revisão aprovada no Cloud Run e informa a URL e a revisão implantada. Verifique `GET /curso/all` como JSON e percorra os fluxos de cadastro, aprovação, curso, matrícula, material e avaliação antes de considerar a entrega concluída.
+
+
+## Proposta, preparação e publicação
+
+A proposta em POST /curso/register recebe JSON com cur_titulo e cur_descricao.
+A API rejeita anexos nesta etapa. A proposta nasce PENDENTE e cur_publicado=false.
+Após aprovação, o responsável pode criar módulos, materiais e avaliações e enviar
+a capa em PATCH /curso/:id/capa (JPG/PNG/WebP, até 5 MB). PATCH /curso/:id/publicar
+exige aprovação, capa e pelo menos um material em um módulo. Catálogo, busca pública,
+visualização por alunos e matrícula excluem cursos ainda em preparação.
+Cursos legados conservam o estado de publicação na migração aditiva.
+
+## Banco de questões sem repetição
+
+ava_questoes_por_tentativa define quantas questões entram em cada prova (1 a 100,
+padrão 5). Um banco novo deve conter pelo menos quatro vezes essa quantidade
+e no máximo 400 questões, sem enunciados repetidos após normalização de espaços e
+maiúsculas. Exemplo: 20 questões para quatro conjuntos de 5; também aceita 8/2.
+A quarta tentativa continua dependendo da autorização já existente.
+
+A seleção Fisher–Yates usa apenas questões ainda não atribuídas ao aluno nessa
+avaliação. O servidor mantém a trava por aluno/avaliação e persiste os vínculos:
+retomada e chamadas simultâneas reutilizam a tentativa. O prazo continua no servidor.
+Não se reciclam perguntas quando o banco acaba; a API retorna erro explícito,
+preservando histórico. Bancos legados pequenos podem exigir ampliação antes de
+outra tentativa. Esta entrega não inclui um editor para ampliar bancos existentes;
+o responsável deverá definir a atualização desses bancos antes da publicação oficial.
+
+A migração 20261205010000_proposal_and_question_bank acrescenta campos sem apagar
+conteúdo ou tentativas. Antes de aplicar no banco oficial, identificar o destino,
+obter backup e verificar o tamanho dos bancos existentes. Não executar reset.
+
+O runner integrado também executa test/proposal-question-bank-check.mjs com
+PostgreSQL real: proposta sem anexos, preparação bloqueada antes da aprovação,
+publicação, quatro conjuntos disjuntos de cinco, retomada, concorrência, configuração
+8/2 e esgotamento sem apagar histórico. Relatório proposal-question-bank.json.

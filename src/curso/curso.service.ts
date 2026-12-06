@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { createCursoDto } from './dto/create-curso.dto.js';
 import { uploadFile } from '../config/file-storage.js';
 import { s3ObjectKey } from '../config/s3-object-key.js';
+import { assertCourseEditor } from '../auth/course-access.js';
 
 
 @Injectable()
@@ -12,47 +13,36 @@ export class CursoService {
         private readonly prismaService: PrismaService,
     ) {}
 
-    async createCurso(
-        data: createCursoDto,
-        capa: Express.Multer.File,
-        conteudoModulo: Express.Multer.File | undefined,
-        usuarioId: number,
-    ) {
-        const capaName = s3ObjectKey('cursos/capas', capa.originalname);
-        const imageUrl = await uploadFile(capaName, capa);
-        let moduloUrl = '';
-        if (conteudoModulo) {
-            const moduloName = s3ObjectKey('cursos/modulos', conteudoModulo.originalname);
-            moduloUrl = await uploadFile(moduloName, conteudoModulo);
-        }
-
+    async createCurso(data: createCursoDto, usuarioId: number) {
         return this.prismaService.cur_curso.create({
-            data: {
-                cur_titulo: data.cur_titulo,
-                cur_descricao: data.cur_descricao,
-                professor_id: usuarioId,
-
-                cur_capa_url: imageUrl,
-                cur_conteudo_modulos: moduloUrl,
-
-                cur_publico: data.cur_publico,
-                cur_n_modulos: data.cur_n_modulos,
-
-                cur_carga_horaria_modulos:
-                    data.cur_carga_horaria_modulos ?? '',
-
-                cur_forma_avaliacao:
-                    data.cur_forma_avaliacao,
-
-                cur_status: 'PENDENTE',
-            },
+            data: { cur_titulo: data.cur_titulo, cur_descricao: data.cur_descricao,
+                professor_id: usuarioId, cur_capa_url: '', cur_publicado: false, cur_status: 'PENDENTE' },
         });
+    }
+
+    async atualizarCapa(id: number, capa: Express.Multer.File, userId: number, roleId: number) {
+        await assertCourseEditor(this.prismaService, id, userId, roleId);
+        const name = s3ObjectKey('cursos/capas', capa.originalname);
+        const imageUrl = await uploadFile(name, capa);
+        return this.prismaService.cur_curso.update({ where: { cur_id: id }, data: { cur_capa_url: imageUrl } });
+    }
+
+    async publicar(id: number, userId: number, roleId: number) {
+        await assertCourseEditor(this.prismaService, id, userId, roleId);
+        const curso = await this.prismaService.cur_curso.findUnique({
+            where: { cur_id: id }, include: { modulos: { include: { materais: true } } },
+        });
+        if (!curso?.cur_capa_url || !curso.modulos.some(m => m.materais.length > 0)) {
+            throw new BadRequestException('Adicione uma capa e pelo menos um material em um módulo antes de publicar.');
+        }
+        return this.prismaService.cur_curso.update({ where: { cur_id: id }, data: { cur_publicado: true } });
     }
 
     async findAllCursos() {
         return this.prismaService.cur_curso.findMany({
             where: {
                 cur_status: 'ATIVO',
+                cur_publicado: true,
             },
             select: {
                 cur_id: true,
@@ -114,7 +104,7 @@ export class CursoService {
 
         const podeEditar = tipoUsuarioId === 1 ||
             (tipoUsuarioId === 2 && curso.professor_id === usuarioId);
-        if (curso.cur_status !== 'ATIVO' && !podeEditar) {
+        if ((curso.cur_status !== 'ATIVO' || !curso.cur_publicado) && !podeEditar) {
             throw new NotFoundException('Curso não encontrado');
         }
 
@@ -165,6 +155,7 @@ export class CursoService {
                 cur_descricao: true,
                 cur_capa_url: true,
                 cur_status: true,
+                cur_publicado: true,
             },
         });
     }
@@ -202,7 +193,7 @@ export class CursoService {
     private async decidirCurso(id: number, status: 'ATIVO' | 'REJEITADO') {
         const result = await this.prismaService.cur_curso.updateMany({
             where: { cur_id: id, cur_status: 'PENDENTE' },
-            data: { cur_status: status },
+            data: { cur_status: status, cur_publicado: false },
         });
         if (result.count === 0) {
             const curso = await this.prismaService.cur_curso.findUnique({
@@ -223,6 +214,7 @@ export class CursoService {
                     mode: 'insensitive',
                 },
                 cur_status: 'ATIVO',
+                cur_publicado: true,
             },
             select: {
                 cur_id: true,

@@ -4,6 +4,7 @@ import { lockEnrollmentProgress } from '../prisma/enrollment-progress-lock.js';
 import { assertCourseEditor } from '../auth/course-access.js';
 import { CreateAvaliacaoDto, FinalizarProvaDto } from './dto/create-avaliacao.dto.js';
 import { Prisma } from '@prisma/client';
+import { selectUnseenQuestions } from './question-bank.js';
 
 @Injectable()
 export class AvaliacaoService {
@@ -34,6 +35,15 @@ export class AvaliacaoService {
         if (!module) throw new NotFoundException('Módulo não encontrado');
         await assertCourseEditor(this.prisma, module.cur_id, userId, roleId);
 
+        const quantidade = dto.ava_questoes_por_tentativa ?? 5;
+        if (!Number.isSafeInteger(quantidade) || quantidade < 1 || quantidade > 100 || dto.questoes.length < quantidade * 4) {
+            throw new BadRequestException('O banco precisa ter pelo menos quatro vezes a quantidade de questões por prova, para cobrir as quatro tentativas sem repetição.');
+        }
+        const enunciados = dto.questoes.map(q => q.texto.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR'));
+        if (new Set(enunciados).size !== enunciados.length) {
+            throw new BadRequestException('O banco não pode conter enunciados repetidos.');
+        }
+
         try {
             return await this.prisma.$transaction(
             async (tx) => {
@@ -63,6 +73,7 @@ export class AvaliacaoService {
                             ava_titulo: dto.ava_titulo,
 
                             ava_tipo: dto.ava_tipo,
+                            ava_questoes_por_tentativa: quantidade,
 
                             ava_tempo_limite:
                                 dto.ava_tempo_limite,
@@ -285,10 +296,12 @@ export class AvaliacaoService {
             /*
              * Seleciona as questões
              */
-            const questoes =
-                [...avaliacao.questoes]
-                    .sort(() => Math.random() - 0.5)
-                    .slice(0, 5);
+            const historico = await tx.ten_questao.findMany({
+                where: { tentativa: { ava_id: avaId, usu_id: usuarioId } },
+                select: { que_id: true },
+            });
+            const questoes = selectUnseenQuestions(avaliacao.questoes,
+                historico.map(q => q.que_id), avaliacao.ava_questoes_por_tentativa);
 
 
             /*
@@ -409,14 +422,9 @@ export class AvaliacaoService {
             (roleId === 2 && avaliacao.modulo.cur_curso.professor_id === userId);
         if (!podeEditar) throw new ForbiddenException('Sem permissão para visualizar esta avaliação');
 
-        // Embaralha as questões
-        const questoesAleatorias = [...avaliacao.questoes]
-            .sort(() => Math.random() - 0.5)
-            .slice(0, 5);
-
         return {
             ...avaliacao,
-            questoes: questoesAleatorias,
+            questoes: avaliacao.questoes,
         };
     }
 
