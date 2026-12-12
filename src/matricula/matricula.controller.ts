@@ -3,7 +3,9 @@ import {
     Controller,
     Get,
     Param,
+    ParseIntPipe,
     Post,
+    ForbiddenException,
     Request,
     UseGuards,
 } from '@nestjs/common';
@@ -23,8 +25,6 @@ export class MatriculaController {
         @Body() body: CreateMatriculaDto,
         @Request() req,
     ) {
-        console.log(req.user);
-
         return await this.matriculaService.createMatricula({
             cur_id: body.cur_id,
             usu_id: req.user.usu_id,
@@ -32,13 +32,18 @@ export class MatriculaController {
     }
 
     @Get('usuario/:usu_id/curso/:cur_id')
+    @UseGuards(JwtAuthGuard)
     async buscarMatriculaCurso(
-        @Param('usu_id') usu_id: number,
-        @Param('cur_id') cur_id: number
+        @Param('usu_id', ParseIntPipe) usu_id: number,
+        @Param('cur_id', ParseIntPipe) cur_id: number,
+        @Request() req,
     ) {
+        if (usu_id !== req.user.usu_id) {
+            throw new ForbiddenException('Matrícula de outro usuário');
+        }
         return this.matriculaService.buscarMatriculaCurso(
-            Number(usu_id),
-            Number(cur_id)
+            usu_id,
+            cur_id,
         );
     }
 

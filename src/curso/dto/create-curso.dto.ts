@@ -1,28 +1,30 @@
-import {
-    IsString,
-    IsOptional,
-} from 'class-validator';
+import { IsString, IsNotEmpty, MaxLength, IsNumber, Min, Max, IsArray, ArrayMinSize, ArrayMaxSize, ValidateNested } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+
+class ModuloPropostoDto {
+    @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
+    @IsString()
+    @IsNotEmpty()
+    @MaxLength(1000)
+    resumo!: string;
+}
 
 export class createCursoDto {
+    @Transform(({ value }) => typeof value === 'string' ? value.trim() : value)
     @IsString()
+    @IsNotEmpty()
+    @MaxLength(200)
     cur_titulo!: string;
 
-    @IsString()
-    cur_descricao!: string;
+    @IsNumber({ maxDecimalPlaces: 2 })
+    @Min(0.25)
+    @Max(10000)
+    cur_carga_horaria!: number;
 
-    @IsString()
-    cur_publico!: string;
-
-    @IsString()
-    cur_n_modulos!: string;
-
-    @IsString()
-    cur_conteudo_modulos!: string;
-
-    @IsOptional()
-    @IsString()
-    cur_carga_horaria_modulos?: string;
-
-    @IsString()
-    cur_forma_avaliacao!: string;
+    @IsArray()
+    @ArrayMinSize(1)
+    @ArrayMaxSize(50)
+    @ValidateNested({ each: true })
+    @Type(() => ModuloPropostoDto)
+    cur_modulos_propostos!: ModuloPropostoDto[];
 }

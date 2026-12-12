@@ -1,7 +1,6 @@
 import {
   IsEmail,
   IsNotEmpty,
-  IsOptional,
   IsString,
   MaxLength,
   MinLength,
@@ -30,14 +29,4 @@ export class CreateUserDto {
   })
   usu_senha!: string;
 
-  @IsOptional()
-  @IsString()
-  usu_proposta?: string;
-
-  @IsOptional()
-  @IsString()
-  usu_status?: string;
-
-  @IsOptional()
-  tiu_id?: number;
 }

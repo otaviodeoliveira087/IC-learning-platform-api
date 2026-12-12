@@ -30,22 +30,12 @@ export class CreateUserProfessorDto {
   })
   usu_senha!: string;
 
-  @IsOptional()
   @IsString()
-  usu_proposta?: string;
-
-  @IsOptional()
-  @IsString()
-  usu_status?: string;
-
-  @IsOptional()
-  @IsString()
-  usu_curriculo?: string;
+  @IsNotEmpty()
+  usu_proposta!: string;
 
   @IsOptional()
   @IsString()
   usu_lattes?: string;
 
-  @IsOptional()
-  tiu_id?: number;
 }

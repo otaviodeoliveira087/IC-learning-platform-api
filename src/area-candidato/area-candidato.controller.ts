@@ -20,8 +20,6 @@ export class AreaCandidatoController {
     buscarMinhaArea(
         @Req() req,
     ) {
-        console.log(req.user);
-
         return this.areaCandidatoService.buscarAreaCandidato(
             req.user.usu_id,
         );
