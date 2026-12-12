@@ -5,6 +5,7 @@ import { assertCourseEditor } from '../auth/course-access.js';
 import { CreateAvaliacaoDto, FinalizarProvaDto } from './dto/create-avaliacao.dto.js';
 import { Prisma } from '@prisma/client';
 import { selectUnseenQuestions } from './question-bank.js';
+import { moduleReviewStatus } from './module-review.js';
 
 @Injectable()
 export class AvaliacaoService {
@@ -36,8 +37,8 @@ export class AvaliacaoService {
         await assertCourseEditor(this.prisma, module.cur_id, userId, roleId);
 
         const quantidade = dto.ava_questoes_por_tentativa ?? 5;
-        if (!Number.isSafeInteger(quantidade) || quantidade < 1 || quantidade > 100 || dto.questoes.length < quantidade * 4) {
-            throw new BadRequestException('O banco precisa ter pelo menos quatro vezes a quantidade de questões por prova, para cobrir as quatro tentativas sem repetição.');
+        if (!Number.isSafeInteger(quantidade) || quantidade < 1 || quantidade > 100 || dto.questoes.length < quantidade * 2) {
+            throw new BadRequestException('O banco precisa ter pelo menos o dobro de questões por prova, para as duas primeiras tentativas sem repetição. Exemplo: 10 no banco e 5 por prova.');
         }
         const enunciados = dto.questoes.map(q => q.texto.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase('pt-BR'));
         if (new Set(enunciados).size !== enunciados.length) {
@@ -227,8 +228,8 @@ export class AvaliacaoService {
              * REGRA DE TENTATIVAS
              * ==========================================
              *
-             * 0, 1 ou 2 tentativas:
-             * pode iniciar normalmente.
+             * 0 ou 1 tentativa: iniciar com questões inéditas.
+             * 2 reprovações: rever os materiais antes da terceira.
              *
              * 3 tentativas:
              * precisa de autorização do professor.
@@ -300,8 +301,17 @@ export class AvaliacaoService {
                 where: { tentativa: { ava_id: avaId, usu_id: usuarioId } },
                 select: { que_id: true },
             });
+            if (qtdTentativas === 2) {
+                await lockEnrollmentProgress(tx, matricula.mac_id);
+                const revisao = await moduleReviewStatus(tx, avaId, usuarioId);
+                if (revisao.obrigatoria && !revisao.liberada) {
+                    throw new BadRequestException('Antes da terceira tentativa, reveja e conclua novamente todos os materiais deste módulo.');
+                }
+            }
+            // As duas primeiras provas são disjuntas. Após a revisão, o sorteio
+            // volta ao banco completo; retomadas conservam a seleção persistida.
             const questoes = selectUnseenQuestions(avaliacao.questoes,
-                historico.map(q => q.que_id), avaliacao.ava_questoes_por_tentativa);
+                qtdTentativas < 2 ? historico.map(q => q.que_id) : [], avaliacao.ava_questoes_por_tentativa);
 
 
             /*
@@ -944,7 +954,7 @@ export class AvaliacaoService {
              * 5. SE REPROVOU
              * ==========================================
              *
-             * Mantemos a sua regra:
+             * Após a segunda reprovação:
              *
              * - Remove progresso dos materiais
              *   daquele módulo.
@@ -956,7 +966,12 @@ export class AvaliacaoService {
 
             await lockEnrollmentProgress(tx, matricula.mac_id);
 
-            if (!aprovado) {
+            const concluidas = await tx.ten_tentativa.count({
+                where: { ava_id: tentativa.ava_id, usu_id: userId, ten_concluida: true },
+            });
+            if (!aprovado && concluidas === 1 && await tx.ten_tentativa.count({
+                where: { ava_id: tentativa.ava_id, usu_id: userId, ten_concluida: true, ten_nota: { lt: 7.5 } },
+            }) === 1) {
 
                 const materiaisModulo =
                     await tx.mat_material.findMany({
@@ -1505,6 +1520,7 @@ export class AvaliacaoService {
                                 select: {
                                     mod_id: true,
                                     mod_titulo: true,
+                                    cur_id: true,
                                 },
 
                             },
@@ -1732,7 +1748,9 @@ export class AvaliacaoService {
                 tentativa.ten_dataFim,
 
 
+            cursoId: tentativa.ava_avaliacao.modulo.cur_id,
             respostas,
+            revisaoMateriais: await moduleReviewStatus(this.prisma, tentativa.ava_id, userId),
 
 
             /*

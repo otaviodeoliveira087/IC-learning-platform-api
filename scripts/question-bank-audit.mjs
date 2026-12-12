@@ -10,7 +10,7 @@ export async function auditQuestionBanks(client, columns) {
   const assessments = (await client.query(bankQuery + ' ORDER BY a.ava_id')).rows.map(row => ({
     ...row,
     fullAttemptsAvailable: row.questionsPerAttempt > 0 ? Math.floor(row.bankSize / row.questionsPerAttempt) : 0,
-    meetsFourAttemptsMinimum: row.questionsPerAttempt > 0 && row.bankSize >= 4 * row.questionsPerAttempt,
+    meetsTwoAttemptsMinimum: row.questionsPerAttempt > 0 && row.bankSize >= 2 * row.questionsPerAttempt,
   }));
   let studentAssessmentPairsLackingNextSet = null;
   if (has('ten_tentativa', 'ten_id', 'ava_id', 'usu_id', 'ten_concluida') && has('ten_questao', 'ten_id', 'que_id')) {
@@ -26,7 +26,8 @@ export async function auditQuestionBanks(client, columns) {
     ) SELECT COUNT(*)::integer AS total FROM history h
       JOIN attempts t ON t.ava_id=h.ava_id AND t.usu_id=h.usu_id
       JOIN banks b ON b."assessmentId"=h.ava_id
-      WHERE t.completed < 4 AND t.open=0 AND b."bankSize"-h.used < b."questionsPerAttempt"`);
+      WHERE t.completed < 4 AND t.open=0 AND
+        CASE WHEN t.completed < 2 THEN b."bankSize"-h.used ELSE b."bankSize" END < b."questionsPerAttempt"`);
     studentAssessmentPairsLackingNextSet = result.rows[0].total;
   }
   return { configurationPresent: configured, assessments, studentAssessmentPairsLackingNextSet };

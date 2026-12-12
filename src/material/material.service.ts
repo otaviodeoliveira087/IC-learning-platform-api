@@ -90,10 +90,11 @@ export class MaterialService {
             if (material.mod_modulo.cur_id !== matricula.cur_id) {
                 throw new BadRequestException('Material não pertence ao curso da matrícula');
             }
-            // ON CONFLICT preserva a transação quando o material já foi concluído.
-            await tx.pro_progresso.createMany({
-                data: [{ mac_id, mat_id }],
-                skipDuplicates: true,
+            // Uma nova leitura atualiza a data, conservando uma só conclusão.
+            await tx.pro_progresso.upsert({
+                where: { mac_id_mat_id: { mac_id, mat_id } },
+                create: { mac_id, mat_id },
+                update: { concluidoEm: new Date() },
             });
             return this.recalcularProgressoNaTransacao(tx, mac_id);
         });

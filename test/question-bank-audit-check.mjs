@@ -25,10 +25,13 @@ try {
     ten_questao: ['ten_id','que_id'] };
   const current = await auditQuestionBanks(client, columns);
   assert.equal(current.assessments[0].fullAttemptsAvailable,4);
-  assert.equal(current.assessments[1].meetsFourAttemptsMinimum,false);
-  assert.equal(current.assessments[2].meetsFourAttemptsMinimum,true);
+  assert.equal(current.assessments[1].meetsTwoAttemptsMinimum,false);
+  assert.equal(current.assessments[2].meetsTwoAttemptsMinimum,true);
   assert.equal(current.assessments[3].bankSize,0);
   assert.equal(current.studentAssessmentPairsLackingNextSet,1,'An open attempt must resume, not be counted as blocked');
+  await client.query(`INSERT INTO ten_tentativa VALUES (6,2,9,true),(7,2,9,true);
+    INSERT INTO ten_questao VALUES (6,21),(7,22)`);
+  assert.equal((await auditQuestionBanks(client,columns)).studentAssessmentPairsLackingNextSet,1,'After two completed attempts, the full bank may be reused');
   await client.query('UPDATE ten_tentativa SET ten_concluida=true WHERE ten_id=2; INSERT INTO ten_tentativa VALUES (3,2,8,true),(4,2,8,true),(5,2,8,true)');
   assert.equal((await auditQuestionBanks(client,columns)).studentAssessmentPairsLackingNextSet,1,'Four finished attempts must not be counted as a missing fifth set');
   await client.query('ALTER TABLE ava_avaliacao DROP COLUMN ava_questoes_por_tentativa');

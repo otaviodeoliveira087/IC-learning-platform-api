@@ -41,7 +41,7 @@ const teacher=await call('POST','/usuario/register-professor',form,null,201);
 await login(teacher.usu_email,password,401);
 await call('PATCH',`/usuario/aprovar/${teacher.usu_id}`,null,tokens.admin);
 const teacherToken=(await login(teacher.usu_email,password)).access_token;
-const course=await call('POST','/curso/register',{cur_titulo:'Curso local '+suffix,cur_descricao:'Resumo de proposta para teste local'},teacherToken,201);
+const course=await call('POST','/curso/register',{cur_titulo:'Curso local '+suffix,cur_carga_horaria:12,cur_modulos_propostos:[{resumo:'Resumo de proposta para teste local'}]},teacherToken,201);
 await call('PATCH',`/curso/aprovar/${course.cur_id}`,null,tokens.admin);
 const catalog=await call('GET','/curso/all');assert(!catalog.some(c=>c.cur_id===course.cur_id));
 const cover=new FormData();cover.set('file',new Blob([png],{type:'image/png'}),'capa.png');

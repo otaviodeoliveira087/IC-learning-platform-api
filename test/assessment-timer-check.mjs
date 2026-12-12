@@ -40,6 +40,7 @@ try {
   const tx = {
     $queryRaw: async () => [{ ten_id: 1 }],
     ten_tentativa: {
+      count: async () => 0,
       findUnique: async query => {
         if (query.include.tenQuestaos?.include.questao.select) questionQuery = query;
         return structuredClone(attempt);

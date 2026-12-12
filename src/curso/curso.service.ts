@@ -5,6 +5,7 @@ import { createCursoDto } from './dto/create-curso.dto.js';
 import { uploadFile } from '../config/file-storage.js';
 import { s3ObjectKey } from '../config/s3-object-key.js';
 import { assertCourseEditor } from '../auth/course-access.js';
+import { moduleReviewStatus } from '../avaliacao/module-review.js';
 
 
 @Injectable()
@@ -15,7 +16,11 @@ export class CursoService {
 
     async createCurso(data: createCursoDto, usuarioId: number) {
         return this.prismaService.cur_curso.create({
-            data: { cur_titulo: data.cur_titulo, cur_descricao: data.cur_descricao,
+            data: { cur_titulo: data.cur_titulo,
+                cur_descricao: data.cur_modulos_propostos.map((m, i) => `Módulo ${i + 1}: ${m.resumo}`).join('\n\n'),
+                cur_carga_horaria: data.cur_carga_horaria,
+                cur_n_modulos: String(data.cur_modulos_propostos.length),
+                cur_modulos_propostos: data.cur_modulos_propostos.map(m => ({ resumo: m.resumo })),
                 professor_id: usuarioId, cur_capa_url: '', cur_publicado: false, cur_status: 'PENDENTE' },
         });
     }
@@ -118,7 +123,7 @@ export class CursoService {
             ...curso,
             podeEditar,
             cur_conteudo_modulos: podeEditar ? curso.cur_conteudo_modulos : null,
-            modulos: curso.modulos.map((modulo) => {
+            modulos: await Promise.all(curso.modulos.map(async (modulo) => {
                 const materiais = modulo.materais.map((material) =>
                     podeVerMateriais ? material : { ...material, mat_url: null });
                 if (!modulo.avaliacao) {
@@ -138,9 +143,10 @@ export class CursoService {
                         nota: tentativa?.ten_nota ?? null,
                         acertos: tentativa?.ten_acertos ?? null,
                         tentativa_id: tentativa?.ten_id ?? null,
+                        revisaoMateriais: matricula ? await moduleReviewStatus(this.prismaService, modulo.avaliacao.ava_id, usuarioId) : null,
                     },
                 };
-            }),
+            })),
         };
     }
 

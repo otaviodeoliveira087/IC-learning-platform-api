@@ -73,7 +73,7 @@ await assert.rejects(registrationPipe.transform({ ...materialFormBody, mat_ordem
 await assert.rejects(registrationPipe.transform({ ...materialFormBody, mod_id: '0' },
   { type: 'body', metatype: CreateMaterialDto }), { status: 400 });
 const courseFormBody = {
-  cur_titulo: 'Curso de teste', cur_descricao: 'Descrição de teste',
+  cur_titulo: 'Curso de teste', cur_carga_horaria: 12, cur_modulos_propostos: [{ resumo: 'Descrição de teste' }],
 };
 await assert.doesNotReject(registrationPipe.transform(courseFormBody,
   { type: 'body', metatype: createCursoDto }));
@@ -317,8 +317,9 @@ const progressPrisma = {
   },
   mat_material: { findUnique: async () => ({ mod_modulo: { cur_id: 1 } }) },
   pro_progresso: {
-    createMany: async query => {
-      assert.equal(query.skipDuplicates, true);
+    upsert: async query => {
+      assert.deepEqual(query.where.mac_id_mat_id, { mac_id: 1, mat_id: 1 });
+      assert(query.update.concluidoEm instanceof Date);
       if (progressErrorCode) {
         throw new Prisma.PrismaClientKnownRequestError('Falha simulada', {
           code: progressErrorCode, clientVersion: '7.8.0',

@@ -35,6 +35,8 @@ model cur_curso {
   cur_id                    Int             @id @default(autoincrement())
   cur_titulo                String
   cur_descricao             String
+  cur_carga_horaria          Float?
+  cur_modulos_propostos      Json?
   professor_id              Int
   cur_capa_url              String
   cur_publicado             Boolean         @default(true)

@@ -132,46 +132,54 @@ Repita a concorrência com PostgreSQL antes de publicar e valide os uploads com 
 
 ## Proposta, preparação e publicação
 
-A proposta em POST /curso/register recebe JSON com cur_titulo e cur_descricao.
-A API rejeita anexos nesta etapa. A proposta nasce PENDENTE e cur_publicado=false.
-Após aprovação, o responsável pode criar módulos, materiais e avaliações e enviar
-a capa em PATCH /curso/:id/capa (JPG/PNG/WebP, até 5 MB). PATCH /curso/:id/publicar
-exige aprovação, capa e pelo menos um material em um módulo. Catálogo, busca pública,
-visualização por alunos e matrícula excluem cursos ainda em preparação.
-Cursos legados conservam o estado de publicação na migração aditiva.
+POST /curso/register recebe JSON com cur_titulo (nome provisório, até 200 caracteres),
+cur_carga_horaria (horas totais, 0,25 a 10000, até duas casas decimais) e
+cur_modulos_propostos (1 a 50 objetos {resumo}, até 1000 caracteres cada).
+A quantidade sugerida deriva da lista; a descrição pública reúne seus resumos.
+A API rejeita arquivos e campos extras. A proposta nasce PENDENTE e não publicada;
+a lista sugerida não cria módulos reais antes da aprovação.
 
-## Banco de questões sem repetição
+A migração aditiva 20261212010000_proposal_outline acrescenta os campos opcionais
+cur_carga_horaria e cur_modulos_propostos, sem inventar valores para cursos antigos.
+Propostas antigas continuam visíveis pelo resumo original. Novas propostas exigem
+o planejamento textual; capa e materiais continuam para depois da aprovação.
+PATCH /curso/:id/publicar exige aprovação, capa e ao menos um material em um módulo.
+Identificar banco oficial e obter backup antes de migrar; não executar reset.
 
-ava_questoes_por_tentativa define quantas questões entram em cada prova (1 a 100,
-padrão 5). Um banco novo deve conter pelo menos quatro vezes essa quantidade
-e no máximo 400 questões, sem enunciados repetidos após normalização de espaços e
-maiúsculas. Exemplo: 20 questões para quatro conjuntos de 5; também aceita 8/2.
-A quarta tentativa continua dependendo da autorização já existente.
+## Banco de questões e revisão dos materiais
 
-A seleção Fisher–Yates usa apenas questões ainda não atribuídas ao aluno nessa
-avaliação. O servidor mantém a trava por aluno/avaliação e persiste os vínculos:
-retomada e chamadas simultâneas reutilizam a tentativa. O prazo continua no servidor.
-Não se reciclam perguntas quando o banco acaba; a API retorna erro explícito,
-preservando histórico. Bancos legados pequenos podem exigir ampliação antes de
-outra tentativa. Esta entrega não inclui um editor para ampliar bancos existentes;
-o responsável deverá definir a atualização desses bancos antes da publicação oficial.
+ava_questoes_por_tentativa define o tamanho da prova (1 a 100, padrão 5). O banco
+novo precisa de pelo menos o dobro dessa quantidade e no máximo 400 questões,
+sem enunciados repetidos após normalização. Padrão da interface: 10 questões/5 por prova.
 
-A migração 20261205010000_proposal_and_question_bank acrescenta campos sem apagar
-conteúdo ou tentativas. Antes de aplicar no banco oficial, identificar o destino,
-obter backup e verificar o tamanho dos bancos existentes. Não executar reset.
+Primeira e segunda tentativas usam conjuntos disjuntos, sorteados pelo servidor.
+Após duas reprovações, o aluno precisa concluir novamente todos os materiais do
+módulo para liberar a terceira tentativa automaticamente, sem solicitar autorização.
+A terceira sorteia o banco completo, podendo reutilizar questões das anteriores.
+A quarta conserva a autorização do professor e usa o banco completo. Não há quinta.
 
-O runner integrado também executa test/proposal-question-bank-check.mjs com
-PostgreSQL real: proposta sem anexos, preparação bloqueada antes da aprovação,
-publicação, quatro conjuntos disjuntos de cinco, retomada, concorrência, configuração
-8/2 e esgotamento sem apagar histórico. Relatório proposal-question-bank.json.
+A segunda reprovação remove somente as conclusões de materiais daquele módulo.
+O servidor exige datas de conclusão posteriores ou iguais ao fim da segunda prova;
+conclusões antigas, de outro aluno ou de outro módulo não liberam a tentativa.
+Uma nova conclusão atualiza a data da linha única de progresso. A plataforma registra
+conclusão e progresso do player; isso não comprova atenção ou impede o aluno de avançar
+manualmente o vídeo. Não há vigilância de leitura ou de reprodução nesta entrega.
 
-Antes de migrar, a auditoria de leitura também apresenta questionBanks: tamanho
-de cada banco, quantidade por tentativa, conjuntos completos disponíveis e se
-atinge o mínimo de quatro tentativas. Em esquema antigo, estima a quantidade
-que a migração preservará (até cinco). studentAssessmentPairsLackingNextSet conta pares aluno/avaliação com
-histórico, menos de quatro tentativas concluídas, nenhuma aberta e questões
-inéditas insuficientes. Não representa autorização para a quarta tentativa.
-Se o esquema necessário faltar, retorna null, não zero. A auditoria usa uma
-transação somente de leitura com snapshot consistente; não amplia os bancos
-nem altera tentativas. O runner verifica esquemas atual/antigo e esses limites
-em tabelas temporárias, revertidas ao final.
+Travas por avaliação/aluno e matrícula protegem inícios e conclusões concorrentes.
+Retomadas reutilizam tentativa e seleção persistidas, sem novo sorteio. Histórico,
+notas e prazo no servidor permanecem. Banco legado sem questões suficientes para
+as duas primeiras provas retorna erro sem apagar dados; não há editor de ampliação.
+
+O runner com PostgreSQL real verifica proposta detalhada, validação, análise,
+preparação/publicação, duas provas disjuntas de cinco, terceira bloqueada por leitura
+incompleta/antiga, liberação sem professor, retomada, concorrência, quarta autorizada
+e limite de tentativas. Relatório: proposal-question-bank.json.
+
+A auditoria de leitura retorna questionBanks, com tamanho, quantidade por prova,
+fullAttemptsAvailable (conjuntos disjuntos possíveis) e meetsTwoAttemptsMinimum.
+studentAssessmentPairsLackingNextSet conta pares aluno/avaliação sem conjunto suficiente,
+excluindo tentativas abertas e quem já concluiu quatro. Antes da terceira, considera
+questões inéditas; a partir dela, o banco completo. Não mede revisão de materiais
+nem autorização. Campos ausentes produzem null. Em esquema anterior à configuração,
+estima o tamanho por prova que a migração de 05/12 preserva, até cinco questões.
+A auditoria usa snapshot somente de leitura; testes usam tabelas temporárias e rollback.

@@ -132,7 +132,7 @@ try {
     token: jwt.sign({ usu_id: 7 }, { expiresIn: -1 }),
   });
   assert.equal(queries.length, beforeExpired, 'Token vencido deve falhar antes de consultar o banco');
-  const course = { cur_titulo: 'Curso de teste', cur_descricao: 'Resumo da proposta' };
+  const course = { cur_titulo: 'Curso de teste', cur_carga_horaria: 12, cur_modulos_propostos: [{ resumo: 'Resumo da proposta' }] };
   const proposal = await request('POST', '/curso/register', 201, { token: teacher, body: course });
   assert.equal(proposal.cur_status, 'PENDENTE');
   const withFile = new FormData();

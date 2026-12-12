@@ -70,15 +70,11 @@ function fixture({ withAssessment = false, approved = true, completed = [] } = {
             avaliacao: withAssessment ? { ava_id: 3 } : null }],
         },
         pro_progresso: {
-          createMany: async ({ data, skipDuplicates }) => {
+          upsert: async ({ create, update }) => {
             requireEnrollment();
-            assert.equal(skipDuplicates, true);
-            let count = 0;
-            for (const row of data) {
-              if (!state.completed.has(row.mat_id)) count++;
-              state.completed.add(row.mat_id);
-            }
-            return { count };
+            assert(update.concluidoEm instanceof Date);
+            state.completed.add(create.mat_id);
+            return create;
           },
           deleteMany: async () => { requireEnrollment(); state.completed.clear(); },
           findMany: async () => {
@@ -89,6 +85,7 @@ function fixture({ withAssessment = false, approved = true, completed = [] } = {
           },
         },
         ten_tentativa: {
+          count: async () => 1, // Segunda tentativa: reprovar exige rever o módulo.
           findUnique: async () => { assert(ownsAttempt); return structuredClone(attempt); },
           update: async ({ data }) => {
             assert(ownsAttempt);
